@@ -27,8 +27,12 @@ report the same problem twice in a session. One report per problem, then go on w
 | `https://api.nan.builders/v1` | `https://api.nan.builders/v1/feedback` | the NaN key, usually `$NAN_API_KEY` |
 | `https://api.helmcode.com/v1` | `https://api.helmcode.com/v1/feedback` | the Helmcode key, usually `$HELMCODE_API_KEY` |
 
-Use the same key you use for the models. If a `report_feedback` MCP tool is available from the same
-provider, call it instead: it sends `reporter: "agent"` and the client name for you.
+Use the same key you use for the models. If the provider's MCP server (`https://api.nan.builders/mcp` or
+`https://api.helmcode.com/mcp`) is connected, call its `report_feedback` tool instead. It is open to any
+account or organization key, whatever the plan. Its arguments are `type`, `message`, `model`,
+`request_id` and `attachments` (up to 5 base64 screenshots); there is no `reporter` or `client`: it
+always reports as an agent and takes the client name and version from the MCP `clientInfo`. A whole
+MCP request can be at most 1 MB, so send larger screenshots through the HTTP endpoint as multipart.
 
 ## Send it
 
