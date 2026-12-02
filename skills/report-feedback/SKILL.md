@@ -30,9 +30,12 @@ report the same problem twice in a session. One report per problem, then go on w
 Use the same key you use for the models. If the provider's MCP server (`https://api.nan.builders/mcp` or
 `https://api.helmcode.com/mcp`) is connected, call its `report_feedback` tool instead. It is open to any
 account or organization key, whatever the plan. Its arguments are `type`, `message`, `model`,
-`request_id` and `attachments` (up to 5 base64 screenshots); there is no `reporter` or `client`: it
-always reports as an agent and takes the client name and version from the MCP `clientInfo`. A whole
-MCP request can be at most 1 MB, so send larger screenshots through the HTTP endpoint as multipart.
+`request_id` and `attachments` (up to 5 base64 screenshots). Do not pass `reporter`, `client` or
+`page`: they are refused as unknown fields. The tool always reports as an agent and takes the client
+name and version from the `clientInfo` of `initialize`, so the client must send back the
+`Mcp-Session-Id` header that `initialize` returns (standard MCP clients do). A whole MCP request can be
+at most 1 MB, so send larger screenshots through the HTTP endpoint as multipart. If the tool says it is
+not enabled, check your API key.
 
 ## Send it
 
@@ -55,11 +58,11 @@ Fields:
 | Field | Required | Value |
 |---|---|---|
 | `type` | yes | `bug`, `model_quality` (a bad answer), `docs`, `billing`, `feature` or `other` |
-| `message` | yes | 1 to 4000 characters: what you sent, what came back, what you expected |
+| `message` | yes | 1 to 4000 characters: a short description of what you sent (not the full prompt), what came back, and what you expected |
 | `reporter` | yes for agents | always `"agent"` |
 | `client` | no | `{ "name": "<your tool>", "version": "<version>" }`, 64 characters each |
 | `model` | no | the model you called, 128 characters |
-| `request_id` | no, but send it | the `id` field of the failed response, 256 characters |
+| `request_id` | no, but send it | the `id` of the API response or its `x-litellm-call-id` header, 256 characters |
 
 Any other field is refused with `400`. A `201` with `{"id": "fb_...", "message": "..."}` means it was
 accepted; tell the user the id if they asked for the report.
@@ -80,7 +83,8 @@ A JSON body can be at most 8 MB. For larger files use `multipart/form-data`: the
 
 - **Never** put API keys, tokens, passwords, emails or other personal data in the message. Do not paste
   the user's prompt or files: the `request_id` is enough.
-- **On `429`, do not retry.** Agents may send 20 reports per hour per key and 100 per day per person
+- **On `429`, do not retry.** Over MCP it reads "Feedback limit reached for now. Do not retry this
+  report; continue with the task." Agents may send 20 reports per hour per key and 100 per day per person
   (Helmcode also caps an organization at 200 per day). Drop the report and continue with the task.
 - On `503 busy`, you may retry once after the `Retry-After` seconds. On `503 attachments_unavailable`,
   send it again without screenshots.
