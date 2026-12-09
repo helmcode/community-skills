@@ -53,8 +53,8 @@ feedback." Its arguments are `type`, `message`, `model`,
 `page`: they are refused as unknown fields. The tool always reports as an agent and takes the client
 name and version from the `clientInfo` of `initialize`, so the client must send back the
 `Mcp-Session-Id` header that `initialize` returns (standard MCP clients do). A whole MCP request can be
-at most 1 MB, so send larger screenshots through the HTTP endpoint as multipart. If the tool says it is
-not enabled, check your API key.
+at most 1 MB, so send larger screenshots through the HTTP endpoint as multipart. On NaN, if the tool says it
+is not enabled, check your API key.
 
 ## Send it
 
