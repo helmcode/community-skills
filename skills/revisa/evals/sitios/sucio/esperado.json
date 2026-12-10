@@ -1,0 +1,15 @@
+{
+  "lighthouse": false,
+  "debe": [
+    "web.cabeceras",
+    "web.expuesto/.env",
+    "web.expuesto/.git/HEAD",
+    "web.privada-abierta",
+    "web.cookie.session",
+    "codigo.secreto:src/pago.js",
+    "codigo.fichero-sensible:.env",
+    "codigo.variable-publica:PUBLIC_STRIPE_SECRET_KEY",
+    "web.enlaces-rotos"
+  ],
+  "noDebe": []
+}

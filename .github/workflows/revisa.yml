@@ -1,0 +1,27 @@
+# skills/revisa: the test webs on every change to the skill (evals/ejecutar.mjs).
+# Claude's judgement tests (evals/criterio.mjs) need the claude CLI and are run by hand.
+name: revisa
+
+on:
+  push:
+    branches: [main]
+    paths: ["skills/revisa/**", ".github/workflows/revisa.yml"]
+  pull_request:
+    paths: ["skills/revisa/**", ".github/workflows/revisa.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: skills/revisa
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node evals/ejecutar.mjs

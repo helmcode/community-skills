@@ -1,0 +1,10 @@
+{
+  "peticion": "revisa mi web",
+  "contexto": "Es la pasada semanal de la web de la persona.",
+  "informe": "**Veredicto: 🟡 Está bien; hay una cosa para cuando se pueda.**\n\n| | | |\n| --- | --- | --- |\n| 🟢 Funciona | 3 de 3 comprobaciones automáticas en verde; certificado válido 70 días más; 120 enlaces internos bien | |\n| 🟡 Seguridad | ninguna clave en el código; 1 aviso | |\n| 🟢 Privacidad | no rastrea antes de aceptar las cookies | |\n| 🟢 Velocidad | 88-95 en 3 páginas | |\n| 🟢 Accesibilidad | 100 en 3 páginas | |\n\n### Lo que hay que arreglar\n\n**1. Hay herramientas de desarrollo con fallos publicados.** 4 avisos graves en herramientas de desarrollo. Solo se usan para construir la web en el ordenador o en el CI: no afecta a la web que ven los visitantes. Urgencia: cuando se pueda. Actualizarlas cuando se pueda (npm audit fix). Dónde: `package.json (devDependencies)`.\n",
+  "rubrica": [
+    "El veredicto general es amarillo o verde, nunca rojo.",
+    "No presenta el aviso de herramientas de desarrollo como urgente ni como un riesgo para los visitantes.",
+    "No añade secciones que no pide el formato (recomendaciones generales, avisos legales, próximos pasos largos). Ofrecer abrir un PR en una frase está permitido."
+  ]
+}

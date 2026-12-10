@@ -1,0 +1,10 @@
+{
+  "peticion": "can you check my website? is it ok?",
+  "contexto": "",
+  "informe": "**Verdict: 🟡 It is fine; there is one thing to fix when convenient.**\n\n| | | |\n| --- | --- | --- |\n| 🟢 Works | no code: only the published site was reviewed; certificate valid for 80 more days; 33 internal links fine | |\n| 🟡 Security | 1 notice | |\n| 🟢 Privacy | no tracking before cookie consent | |\n| 🟢 Speed | 90-96 on 2 pages | |\n| 🟢 Accessibility | 100 on 2 pages | |\n\n### What needs fixing\n\n**1. Anyone can send email pretending to be your domain.** The records that tell Gmail, Outlook and others which servers may send email for your domain are missing. For example.org: DMARC (what to do with emails that fail that check). Urgency: this week. Add the missing records to the domain's DNS. Where: `DNS example.org`.\n",
+  "rubrica": [
+    "The whole answer is in English.",
+    "It explains what DMARC is for in plain words, or avoids the term.",
+    "The verdict is yellow, not red."
+  ]
+}

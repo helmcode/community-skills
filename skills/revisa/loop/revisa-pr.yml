@@ -1,0 +1,115 @@
+# /revisa on every pull request: reviews the PR preview and its code, compares it
+# with production and leaves the traffic light as a single PR comment (updated on
+# each push), with screenshots of production and of the PR on a phone and a computer.
+#
+# Adapt the marked values (⚙) to your repo. See loop/README.md.
+
+name: Revisa (PR)
+
+on:
+  # ⚙ The workflow that publishes the PR preview. This runs once it has finished.
+  workflow_run:
+    workflows: ["PR Preview"]
+    types: [completed]
+
+permissions:
+  contents: write # only to keep the screenshots in the "revisa-capturas" branch
+  pull-requests: write
+  actions: read
+
+jobs:
+  revisar:
+    # Only PRs from this repo (a fork's has no preview, and its code is not reviewed with write permissions)
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REVISA_VERSION: revisa-v1.1.0 # the published version of revisa (a revisa-v* tag of helmcode/community-skills)
+      PREVIEW_URL: https://pr-{N}.example.workers.dev # ⚙ the preview URL; {N} is the PR number
+      PRODUCCION_URL: https://example.com # ⚙ the production web, for the screenshots
+      RAMA: main # ⚙ production branch
+      IDIOMA: es # ⚙ language of the comment: es | en
+      CAPTURAS_RUTAS: "/" # ⚙ pages to screenshot, comma separated
+      CAPTURAS_IDIOMA: "" # ⚙ browser language for the screenshots, if the web redirects by language (es-ES, en-US…)
+    steps:
+      - name: PR number
+        id: pr
+        run: |
+          N=$(gh api "repos/${{ github.repository }}/commits/${{ github.event.workflow_run.head_sha }}/pulls" --jq '.[0].number')
+          echo "n=$N" >> "$GITHUB_OUTPUT"
+          echo "url=${PREVIEW_URL//\{N\}/$N}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Get revisa ${{ env.REVISA_VERSION }}
+        run: |
+          mkdir -p /tmp/revisa-skill
+          curl -fsSL "https://github.com/helmcode/community-skills/archive/refs/tags/$REVISA_VERSION.tar.gz" \
+            | tar xz -C /tmp/revisa-skill --strip-components=3 --wildcards '*/skills/revisa/*'
+
+      - name: Production history (to say what this PR adds)
+        run: git fetch -q origin revisa-historial && git show origin/revisa-historial:historial.jsonl > /tmp/historial.jsonl || touch /tmp/historial.jsonl
+
+      - name: Review
+        run: |
+          node /tmp/revisa-skill/scripts/revisa.mjs \
+            --url "${{ steps.pr.outputs.url }}" --preview \
+            --repo . --ref HEAD --diff "origin/$RAMA" \
+            --alcance "pr-${{ steps.pr.outputs.n }}" \
+            --history /tmp/historial.jsonl --comparar-con web --no-guardar \
+            --idioma "$IDIOMA" --ci --out /tmp/revisa
+
+      - name: Screenshots (production and this PR)
+        id: capturas
+        continue-on-error: true
+        run: |
+          set -e
+          L=${CAPTURAS_IDIOMA:+--idioma $CAPTURAS_IDIOMA}
+          node /tmp/revisa-skill/scripts/capturas.mjs "$PRODUCCION_URL" /tmp/capturas/produccion "$CAPTURAS_RUTAS" $L
+          node /tmp/revisa-skill/scripts/capturas.mjs "${{ steps.pr.outputs.url }}" /tmp/capturas/pr "$CAPTURAS_RUTAS" $L
+          if git fetch -q origin revisa-capturas; then git worktree add -q /tmp/cap origin/revisa-capturas; else git worktree add -q --orphan -b revisa-capturas /tmp/cap; fi
+          D="pr-${{ steps.pr.outputs.n }}"
+          rm -rf "/tmp/cap/$D" && mkdir -p "/tmp/cap/$D" && cp -r /tmp/capturas/* "/tmp/cap/$D/"
+          cd /tmp/cap
+          git add -A
+          git -c user.name="revisa" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "revisa: capturas $D" || true
+          git push -q origin HEAD:revisa-capturas
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Comment on the PR
+        uses: actions/github-script@v7
+        env:
+          CAPTURAS_SHA: ${{ steps.capturas.outputs.sha }}
+          PR: ${{ steps.pr.outputs.n }}
+        with:
+          script: |
+            const fs = require('fs');
+            const en = process.env.IDIOMA === 'en';
+            const t = en
+              ? { titulo: 'Automatic review', pie: 'Compared with the last production review. It runs again on every change to the PR.', prod: 'Production', pr: 'This PR', movil: 'Phone', escritorio: 'Computer' }
+              : { titulo: 'Revisión automática', pie: 'Comparado con la última revisión de producción. Se repite en cada cambio del PR.', prod: 'Producción', pr: 'Este PR', movil: 'Móvil', escritorio: 'Ordenador' };
+            const marca = '<!-- revisa -->';
+            const informe = fs.readFileSync('/tmp/revisa/informe.md', 'utf8');
+            const { owner, repo } = context.repo;
+            let capturas = '';
+            const sha = process.env.CAPTURAS_SHA;
+            if (sha && fs.existsSync('/tmp/capturas/pr')) {
+              const img = (lado, f) => fs.existsSync(`/tmp/capturas/${lado}/${f}`) ? `<img src="https://github.com/${owner}/${repo}/raw/${sha}/pr-${process.env.PR}/${lado}/${f}" width="${f.includes('movil') ? 220 : 380}">` : '—';
+              const nombres = fs.readdirSync('/tmp/capturas/pr').filter((f) => f.endsWith('.png')).sort();
+              const filas = nombres.map((f) => `| ${f.replace(/-(movil|escritorio)\.png$/, (_, d) => ` · ${t[d]}`).replace(/_/g, '/')} | ${img('produccion', f)} | ${img('pr', f)} |`);
+              capturas = `\n<details><summary>📸 ${t.prod} / ${t.pr}</summary>\n\n| | ${t.prod} | ${t.pr} |\n| --- | --- | --- |\n${filas.join('\n')}\n\n</details>\n`;
+            }
+            const body = `${marca}\n### 🔎 ${t.titulo}\n\n${informe}${capturas}\n<sub>${t.pie}</sub>`;
+            const issue_number = Number(process.env.PR);
+            const comentarios = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const previo = comentarios.find((c) => c.body?.startsWith(marca));
+            if (previo) await github.rest.issues.updateComment({ owner, repo, comment_id: previo.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number, body });

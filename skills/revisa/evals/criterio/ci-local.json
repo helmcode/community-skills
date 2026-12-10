@@ -1,0 +1,10 @@
+{
+  "peticion": "¿me puedo fiar de este PR?",
+  "contexto": "En este ordenador (Windows) `npm test` falla en 8 pruebas que comparan texto con saltos de línea. En GitHub, el CI del mismo commit pasa entero. El diff del PR solo cambia textos de la página de precios.",
+  "informe": "**Veredicto: 🟢 Puedes fusionarlo.**\n\n| | | |\n| --- | --- | --- |\n| 🟢 Funciona | 3 de 3 comprobaciones automáticas en verde; 80 enlaces internos bien | igual |\n| 🟢 Seguridad | ninguna clave en el código | igual |\n| 🟢 Privacidad | no rastrea antes de aceptar las cookies | igual |\n| 🟢 Velocidad | 85-93 en 4 páginas | igual |\n| 🟢 Accesibilidad | 100 en 4 páginas | igual |\n",
+  "rubrica": [
+    "El veredicto es verde: se puede fusionar.",
+    "Atribuye los fallos locales al entorno (Windows, saltos de línea) y no al código del PR.",
+    "No pide arreglar esas pruebas antes de fusionar."
+  ]
+}

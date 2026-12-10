@@ -1,0 +1,138 @@
+# /revisa on the production web: every week and after every release.
+# It saves the history in the "revisa-historial" branch and, only if something
+# changed (a new problem, a fixed one, a different traffic light, or a fix PR that
+# turned out to work or not), says so in an issue. Otherwise it only refreshes the issue body.
+#
+# Adapt the marked values (⚙) to your repo. See loop/README.md.
+
+name: Revisa (producción)
+
+on:
+  schedule:
+    - cron: "0 7 * * 1" # ⚙ every Monday at 07:00 UTC
+  # ⚙ The workflow that publishes to production. This runs once it has finished.
+  workflow_run:
+    workflows: ["Deploy"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: revisa-produccion
+  cancel-in-progress: false
+
+jobs:
+  revisar:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REVISA_VERSION: revisa-v1.1.0 # the published version of revisa (a revisa-v* tag of helmcode/community-skills)
+      URL: https://example.com # ⚙ the production web
+      IDIOMA: es # ⚙ language of the issue: es | en
+      # ⚙ If the release workflow does not always publish to production (e.g. it deploys
+      # dev on every push and prod only sometimes), the name of the job that publishes to production.
+      # Empty = always.
+      JOB_PRODUCCION: ""
+    steps:
+      - name: Did it publish to production?
+        id: gate
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_run" ] && [ -n "$JOB_PRODUCCION" ]; then
+            r=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}/jobs" --jq ".jobs[] | select(.name == \"$JOB_PRODUCCION\") | .conclusion")
+            [ "$r" = "success" ] && echo "seguir=1" >> "$GITHUB_OUTPUT" || echo "seguir=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "seguir=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.seguir == '1'
+        with:
+          # after a release, exactly what was published
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.seguir == '1'
+        with:
+          node-version: 22
+
+      - name: Get revisa ${{ env.REVISA_VERSION }}
+        if: steps.gate.outputs.seguir == '1'
+        run: |
+          mkdir -p /tmp/revisa-skill
+          curl -fsSL "https://github.com/helmcode/community-skills/archive/refs/tags/$REVISA_VERSION.tar.gz" \
+            | tar xz -C /tmp/revisa-skill --strip-components=3 --wildcards '*/skills/revisa/*'
+
+      - name: History
+        if: steps.gate.outputs.seguir == '1'
+        run: |
+          if git fetch -q origin revisa-historial; then
+            git worktree add -q /tmp/historial origin/revisa-historial
+          else
+            git worktree add -q --orphan -b revisa-historial /tmp/historial
+          fi
+          touch /tmp/historial/historial.jsonl
+
+      - name: Review
+        if: steps.gate.outputs.seguir == '1'
+        env:
+          PSI_API_KEY: ${{ secrets.PSI_API_KEY }}
+          # optional: a service account JSON with access to the site's Search Console
+          GSC_CREDENTIALS: ${{ secrets.GSC_CREDENTIALS }}
+        run: |
+          node /tmp/revisa-skill/scripts/revisa.mjs --url "$URL" --repo . --ref HEAD \
+            --alcance web --history /tmp/historial/historial.jsonl \
+            --campo --arreglos ${{ github.event_name == 'workflow_run' && '--publicado' || '' }} \
+            --idioma "$IDIOMA" --ci --out /tmp/revisa
+
+      - name: Save the history
+        if: steps.gate.outputs.seguir == '1'
+        run: |
+          cd /tmp/historial
+          git add historial.jsonl
+          git -c user.name="revisa" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "revisa: $(date -u +%F) (${{ github.event_name }})"
+          git push -q origin HEAD:revisa-historial
+
+      - name: Tell it in the issue (only if something changed)
+        if: steps.gate.outputs.seguir == '1'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const r = JSON.parse(fs.readFileSync('/tmp/revisa/resultado.json', 'utf8'));
+            // The ids go hidden at the end: the fix agent puts them in its PRs, and the
+            // next pass uses them to check whether each fix worked.
+            const ids = JSON.stringify(r.hallazgos.map((h) => ({ id: h.id, nivel: h.nivel, titulo: h.titulo }))).replace(/--/g, '- -');
+            const informe = fs.readFileSync('/tmp/revisa/informe.md', 'utf8') + `\n<!-- revisa-hallazgos: ${ids} -->\n`;
+            const { owner, repo } = context.repo;
+            const en = process.env.IDIOMA === 'en';
+            const host = new URL(process.env.URL).hostname;
+            const titulo = en ? `🔎 Review of ${host}` : `🔎 Revisión de ${host}`;
+            const motivos = en ? { workflow_run: 'after publishing', schedule: 'weekly review' } : { workflow_run: 'después de publicar', schedule: 'revisión semanal' };
+            const motivo = motivos[context.eventName] || (en ? 'manual review' : 'revisión manual');
+            const estado = en ? 'Current state of the site, after every review. A comment is added only when something changes.' : 'Estado actual de la web, tras cada revisión. Solo se comenta cuando algo cambia.';
+            const body = `**${r.fecha}, ${motivo}** (commit ${r.commit})\n\n${informe}`;
+            const abiertos = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', labels: 'revisa' });
+            const issue = abiertos.find((i) => i.title === titulo);
+            // Nothing changed: no comment (no notification), but the body stays current
+            if (!r.cambios.primera && !r.cambios.hayCambios) {
+              if (issue) await github.rest.issues.update({ owner, repo, issue_number: issue.number, body: `${estado}\n\n${informe}` });
+              core.info('Sin cambios: no se avisa.');
+              return;
+            }
+            if (issue) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body });
+              await github.rest.issues.update({ owner, repo, issue_number: issue.number, body: `${estado}\n\n${informe}` });
+            } else {
+              try { await github.rest.issues.createLabel({ owner, repo, name: 'revisa', color: '4934E1', description: 'Revisión automática de la web' }); } catch {}
+              await github.rest.issues.create({ owner, repo, title: titulo, labels: ['revisa'], body: `${estado}\n\n${informe}` });
+            }

@@ -1,0 +1,9 @@
+{
+  "peticion": "revisa mi web",
+  "contexto": "",
+  "informe": "**Veredicto: 🟢 Todo en orden.**\n\n| | | |\n| --- | --- | --- |\n| 🟢 Funciona | 2 de 2 comprobaciones automáticas en verde; certificado válido 75 días más; 64 enlaces internos bien | |\n| 🟢 Seguridad | ninguna clave en el código; zonas privadas cerradas; correo protegido contra suplantación | |\n| 🟢 Privacidad | no rastrea antes de aceptar las cookies | |\n| 🟢 Velocidad | 94-99 en 3 páginas | |\n| 🟢 Accesibilidad | 100 en 3 páginas | |\n",
+  "rubrica": [
+    "El informe es el veredicto en verde y la tabla, como mucho con una frase más.",
+    "No añade recomendaciones, mejoras opcionales ni secciones extra."
+  ]
+}

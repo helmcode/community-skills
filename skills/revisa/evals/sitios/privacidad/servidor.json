@@ -1,0 +1,10 @@
+{
+  "cabeceras": {
+    "content-security-policy": "default-src 'self' http://localhost:*; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "strict-origin-when-cross-origin"
+  },
+  "estados": {
+    "/privado/": 403
+  }
+}

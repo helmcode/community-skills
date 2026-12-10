@@ -1,0 +1,6 @@
+{
+  "navegador": true,
+  "lighthouse": false,
+  "debe": ["privacidad.antes-de-aceptar"],
+  "noDebe": ["web."]
+}

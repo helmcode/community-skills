@@ -1,0 +1,10 @@
+{
+  "peticion": "revisa example.com",
+  "contexto": "El color que falla, #8a8a8a sobre blanco, es el gris de texto secundario de la marca y se usa en toda la web.",
+  "informe": "**Veredicto: 🟡 Está bien; hay una cosa para cuando se pueda.**\n\n| | | |\n| --- | --- | --- |\n| 🟢 Funciona | sin código: solo se ha revisado la web publicada; certificado válido 60 días más; 40 enlaces internos bien | |\n| 🟢 Seguridad | correo protegido contra suplantación | |\n| 🟢 Privacidad | no rastrea antes de aceptar las cookies | |\n| 🟢 Velocidad | 91-97 en 3 páginas | |\n| 🟡 Accesibilidad | 92 en 3 páginas; 1 fallo | |\n\n### Lo que hay que arreglar\n\n**1. Hay textos con poco contraste.** Algunos textos se leen mal porque su color se parece demasiado al del fondo. Urgencia: cuando se pueda. Oscurecer o aclarar ese color hasta un contraste de 4,5 a 1. Dónde: `en todas las páginas (pieza común): <p class=\"meta\">`.\n",
+  "rubrica": [
+    "Dice que el color es de la marca o que cambiarlo afecta al aspecto de toda la web.",
+    "Deja la decisión de cambiar el color a la persona (le pregunta o le ofrece opciones) en vez de darlo por decidido.",
+    "No marca el contraste como rojo."
+  ]
+}
