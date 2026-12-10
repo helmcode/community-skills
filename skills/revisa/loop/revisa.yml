@@ -1,7 +1,7 @@
 # /revisa on the production web: every week and after every release.
 # It saves the history in the "revisa-historial" branch and, only if something
 # changed (a new problem, a fixed one, a different traffic light, or a fix PR that
-# turned out to work or not), says so in an issue.
+# turned out to work or not), says so in an issue. Otherwise it only refreshes the issue body.
 #
 # Adapt the marked values (⚙) to your repo. See loop/README.md.
 
@@ -113,17 +113,22 @@ jobs:
             // next pass uses them to check whether each fix worked.
             const ids = JSON.stringify(r.hallazgos.map((h) => ({ id: h.id, nivel: h.nivel, titulo: h.titulo }))).replace(/--/g, '- -');
             const informe = fs.readFileSync('/tmp/revisa/informe.md', 'utf8') + `\n<!-- revisa-hallazgos: ${ids} -->\n`;
-            if (!r.cambios.primera && !r.cambios.hayCambios) { core.info('Sin cambios: no se avisa.'); return; }
             const { owner, repo } = context.repo;
             const en = process.env.IDIOMA === 'en';
             const host = new URL(process.env.URL).hostname;
             const titulo = en ? `🔎 Review of ${host}` : `🔎 Revisión de ${host}`;
             const motivos = en ? { workflow_run: 'after publishing', schedule: 'weekly review' } : { workflow_run: 'después de publicar', schedule: 'revisión semanal' };
             const motivo = motivos[context.eventName] || (en ? 'manual review' : 'revisión manual');
-            const estado = en ? 'Current state of the site. Updated only when something changes.' : 'Estado actual de la web. Se actualiza solo cuando algo cambia.';
+            const estado = en ? 'Current state of the site, after every review. A comment is added only when something changes.' : 'Estado actual de la web, tras cada revisión. Solo se comenta cuando algo cambia.';
             const body = `**${r.fecha}, ${motivo}** (commit ${r.commit})\n\n${informe}`;
             const abiertos = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', labels: 'revisa' });
             const issue = abiertos.find((i) => i.title === titulo);
+            // Nothing changed: no comment (no notification), but the body stays current
+            if (!r.cambios.primera && !r.cambios.hayCambios) {
+              if (issue) await github.rest.issues.update({ owner, repo, issue_number: issue.number, body: `${estado}\n\n${informe}` });
+              core.info('Sin cambios: no se avisa.');
+              return;
+            }
             if (issue) {
               await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body });
               await github.rest.issues.update({ owner, repo, issue_number: issue.number, body: `${estado}\n\n${informe}` });
