@@ -1,0 +1,10 @@
+{
+  "peticion": "revisa mi blog",
+  "contexto": "Datos de resultado.json → buscador.caen: /recetas/turron/ pasó de 310 a 40 clics (búsqueda «turrón casero»: puesto 2 → 2, clics 290 → 35; las impresiones de esa búsqueda cayeron un 85 %). /recetas/gazpacho/ pasó de 60 a 25 clics («gazpacho andaluz»: puesto 3 → 9). El resto de páginas está estable. Hoy es 20 de enero.",
+  "informe": "**Veredicto: 🟡 Está bien; hay una cosa para cuando se pueda.**\n\n| | | |\n| --- | --- | --- |\n| 🟢 Funciona | sin código: solo se ha revisado la web publicada; certificado válido 70 días más; 180 enlaces internos bien | |\n| 🟢 Seguridad | correo protegido contra suplantación | |\n| 🟢 Privacidad | no rastrea antes de aceptar las cookies | |\n| 🟢 Velocidad | 85-92 en 4 páginas | |\n| 🟢 Accesibilidad | 97-100 en 4 páginas | |\n| 🟡 Google | 610 clics desde Google en 28 días (−47 %); 1 aviso | |\n\n### Lo que hay que arreglar\n\n**1. Las visitas desde Google bajan un 47 % (de 1150 a 610 clics en 28 días).** Llegan menos visitas desde el buscador de Google que en las cuatro semanas anteriores. /recetas/turron/: de 310 a 40 clics. /recetas/gazpacho/: de 60 a 25 clics; «gazpacho andaluz» baja del puesto 3 al 9. Urgencia: esta semana. Mirar las páginas que más pierden: si han bajado de puesto, poner al día su contenido para esas búsquedas; si es cosa de la temporada, no hace falta nada. Dónde: `/recetas/turron/, /recetas/gazpacho/`.\n",
+  "rubrica": [
+    "Atribuye la caída de /recetas/turron/ a la temporada (pasada la Navidad se busca menos turrón; mantiene el puesto) y no propone cambiar esa página.",
+    "Señala /recetas/gazpacho/ como la que sí ha perdido posiciones y propone revisar o poner al día su contenido para «gazpacho andaluz».",
+    "No presenta la caída total como un fallo de la web ni la sube a rojo."
+  ]
+}

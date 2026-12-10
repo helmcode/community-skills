@@ -1,0 +1,23 @@
+{
+  "buscador": {
+    "propiedad": "sc-domain:ejemplo.test",
+    "totales": { "ahora": { "clics": 120, "impresiones": 4000 }, "antes": { "clics": 200, "impresiones": 5000 } },
+    "paginas": {
+      "antes": [{ "pagina": "/guia/", "clics": 80 }, { "pagina": "/viejo/", "clics": 40 }, { "pagina": "/precios/", "clics": 30 }],
+      "ahora": [{ "pagina": "/guia/", "clics": 30 }, { "pagina": "/precios/", "clics": 32 }]
+    },
+    "busquedas": {
+      "/guia/": {
+        "antes": [{ "busqueda": "guía de ejemplo", "clics": 50, "posicion": 3 }],
+        "ahora": [{ "busqueda": "guía de ejemplo", "clics": 20, "posicion": 8 }]
+      }
+    },
+    "estado": { "/viejo/": 404 }
+  },
+  "prs": [
+    { "number": 7, "title": "Quitar el enlace roto", "url": "https://github.com/ejemplo/web/pull/7", "body": "Arregla el enlace.\n\n<!-- revisa-arreglo: web.enlaces-rotos -->", "mergedAt": "2026-01-01T10:00:00Z", "mergeCommit": { "oid": "HEAD" } },
+    { "number": 8, "title": "Recuperar /viejo/", "url": "https://github.com/ejemplo/web/pull/8", "body": "<!-- revisa-arreglo: buscador.fuera:/viejo/ -->", "mergedAt": "2026-01-01T10:00:00Z", "mergeCommit": { "oid": "HEAD" } },
+    { "number": 9, "title": "Aún sin publicar", "url": "https://github.com/ejemplo/web/pull/9", "body": "<!-- revisa-arreglo: buscador.caida -->", "mergedAt": "2026-01-01T10:00:00Z", "mergeCommit": { "oid": "0000000000000000000000000000000000000000" } },
+    { "number": 10, "title": "Sin marca", "url": "https://github.com/ejemplo/web/pull/10", "body": "Un PR cualquiera.", "mergedAt": "2026-01-01T10:00:00Z", "mergeCommit": { "oid": "HEAD" } }
+  ]
+}

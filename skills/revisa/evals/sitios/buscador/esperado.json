@@ -1,0 +1,6 @@
+{
+  "lighthouse": false,
+  "debe": ["buscador.caida", "buscador.fuera:/viejo/"],
+  "noDebe": ["buscador.fuera:/guia/", "buscador.fuera:/precios/", "web.enlaces-rotos"],
+  "arreglos": { "7": "funciono", "8": "no-funciono", "9": "pendiente" }
+}

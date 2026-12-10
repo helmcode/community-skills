@@ -1,0 +1,5 @@
+{
+  "lighthouse": false,
+  "debe": ["web.certificado", "correo.suplantacion"],
+  "noDebe": ["web.cabeceras", "web.enlaces-rotos", "web.certificado-invalido"]
+}

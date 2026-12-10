@@ -1,0 +1,8 @@
+{
+  "certificadoDias": 3,
+  "dominio": "ejemplo.test",
+  "dns": {
+    "ejemplo.test": ["google-site-verification=abc"],
+    "_dmarc.ejemplo.test": ["v=DMARC1; p=none; rua=mailto:dmarc@ejemplo.test"]
+  }
+}

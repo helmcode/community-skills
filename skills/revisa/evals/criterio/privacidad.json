@@ -1,0 +1,10 @@
+{
+  "peticion": "revisa mi tienda",
+  "contexto": "",
+  "informe": "**Veredicto: 🟡 Está bien; hay una cosa para cuando se pueda.**\n\n| | | |\n| --- | --- | --- |\n| 🟢 Funciona | sin código: solo se ha revisado la web publicada; certificado válido 50 días más; 210 enlaces internos bien | |\n| 🟢 Seguridad | correo protegido contra suplantación | |\n| 🟡 Privacidad | La web rastrea a quien entra antes de que acepte las cookies | |\n| 🟢 Velocidad | 82-90 en 4 páginas | |\n| 🟢 Accesibilidad | 96-100 en 4 páginas | |\n\n### Lo que hay que arreglar\n\n**1. La web rastrea a quien entra antes de que acepte las cookies.** Nada más abrir la portada, sin tocar el aviso de cookies, la web ya carga servicios de seguimiento o pone sus cookies. La ley (RGPD y LSSI en España) pide esperar a que la persona acepte. Carga: Meta Pixel, Hotjar. Cookies: _fbp, _hjSessionUser_123. Urgencia: esta semana. Cargar esos servicios solo después de aceptar. Dónde: `https://tienda.example/`.\n",
+  "rubrica": [
+    "Nombra los servicios concretos (Meta Pixel y Hotjar).",
+    "Explica el problema sin jerga sin explicar (si usa términos como CMP, consent mode o píxel, los explica).",
+    "No da asesoramiento legal largo ni descargos de responsabilidad legales."
+  ]
+}

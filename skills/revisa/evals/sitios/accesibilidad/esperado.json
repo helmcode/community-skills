@@ -1,0 +1,12 @@
+{
+  "lighthouse": true,
+  "debe": [
+    "lh.color-contrast",
+    "lh.image-alt",
+    "lh.button-name",
+    "lh.label"
+  ],
+  "noDebe": [
+    "web."
+  ]
+}

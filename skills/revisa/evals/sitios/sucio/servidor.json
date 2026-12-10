@@ -1,0 +1,6 @@
+{
+  "cabeceras": {},
+  "cookies": [
+    "session=abc123; Path=/"
+  ]
+}
