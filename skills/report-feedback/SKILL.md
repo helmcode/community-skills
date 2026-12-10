@@ -114,4 +114,8 @@ A JSON body can be at most 8 MB. For larger files use `multipart/form-data`: the
   quick burst: after 5 requests in a row from the same key, one more is allowed every 10 seconds.
 - Reporting never blocks the task: if it fails, mention it to the user and move on.
 
-Full reference: https://nan.builders/docs/feedback and https://helmcode.com/docs/feedback.
+Endpoint reference (fields, limits, errors, sample requests):
+https://nan.builders/docs/api#tag/feedback/POST/feedback and
+https://helmcode.com/docs/api#tag/feedback/POST/feedback. MCP servers: https://nan.builders/docs/mcp and
+https://helmcode.com/docs/mcp. What feedback is for: https://nan.builders/docs/feedback and
+https://helmcode.com/docs/feedback.
