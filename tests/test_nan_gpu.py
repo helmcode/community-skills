@@ -103,6 +103,11 @@ class Examples(unittest.TestCase):
         self.assertFalse((self.home / "result.tar").exists())
         self.assertEqual(list(self.home.glob(".nan-gpu-*")), [])
 
+    def test_dataset_preflight_guidance(self):
+        guide = SKILL.read_text()
+        for term in ("at least two tokens", "<|", "startup charges", "chat markers", "prompt uniqueness and length after staging"):
+            self.assertIn(term, guide)
+
     def test_examples(self):
         # The fenced examples are independent, non-billable previews only.
         examples = [shlex.split(line) for block in SKILL.read_text().split("```bash\n")[1:]
