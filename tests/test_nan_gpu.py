@@ -1,0 +1,139 @@
+"""Exercise the examples against a nan binary and an isolated local API.
+
+NAN_CLI_BINARY=/path/to/nan python3 tests/test_nan_gpu.py
+"""
+import json
+import os
+from pathlib import Path
+import shlex
+import signal
+import subprocess
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+SKILL = Path(__file__).resolve().parents[1] / "skills/nan-gpu/SKILL.md"
+ID = "7c20d5b9-4add-4716-834b-eaab7f39a908"
+
+
+class API(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def request_gpu(self):
+        if self.headers.get("Authorization") != "Bearer local-test":
+            self.send_error(401)
+            return
+        data = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        self.server.calls.append((self.path, data))
+        if "/artifact?" in self.path:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.end_headers()
+            self.wfile.write(b"abc")
+            self.server.started.set()
+            self.server.release.wait(timeout=5)
+            return
+        response = self.server.response
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps(response).encode())
+
+    do_POST = do_GET = request_gpu
+
+
+@unittest.skipUnless(os.environ.get("NAN_CLI_BINARY"), "requires a local nan binary")
+class Examples(unittest.TestCase):
+    def setUp(self):
+        self.binary = str(Path(os.environ["NAN_CLI_BINARY"]).resolve(strict=True))
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        config = self.home / ".config/nan"
+        config.mkdir(parents=True)
+        (config / "session.json").write_text('{"token":"local-test"}')
+        self.server = self.enterContext(HTTPServer(("127.0.0.1", 0), API))
+        self.server.calls = []
+        worker = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.01})
+        worker.start()
+        self.addCleanup(worker.join)
+        self.addCleanup(self.server.shutdown)
+
+    def environment(self):
+        host = f"http://127.0.0.1:{self.server.server_port}"
+        return {"HOME": str(self.home), "USERPROFILE": str(self.home),
+                "NAN_API_URL": host, "NAN_APP_URL": host, "NAN_INFERENCE_URL": host,
+                "NAN_TOKEN": "nan_pat_must_not_be_used_for_gpu",
+                "NAN_TELEMETRY": "0", "DO_NOT_TRACK": "1", "NAN_NO_UPDATE_CHECK": "1"}
+
+    def invoke(self, argv):
+        self.assertEqual(argv[:2], ["nan", "gpu"])
+        return subprocess.run(
+            [self.binary, *argv[1:]], cwd=self.home, timeout=5,
+            capture_output=True, text=True, check=False, env=self.environment(),
+        )
+
+    def test_unknown_launch_outcome(self):
+        self.server.response = {"deployment": {"id": "invalid"}}
+        result = self.invoke(["nan", "gpu", "jobs", "launch", ID, "--max-eur", "1.25", "--json"])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("billing may have started", result.stderr)
+        self.assertIn("nan gpu jobs ls", result.stderr)
+        self.assertEqual([path for path, _ in self.server.calls], ["/api/gpu/jobs"])
+
+    @unittest.skipUnless(os.name == "posix", "uses Ctrl-C on Unix")
+    def test_interrupted_download(self):
+        self.server.response = {"job": {"id": ID, "job_state": "done", "artifact_bytes": 64}}
+        self.server.started = threading.Event()
+        self.server.release = threading.Event()
+        with subprocess.Popen(
+            [self.binary, "gpu", "jobs", "download", ID, "--out", "result.tar"],
+            cwd=self.home, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.environment(),
+        ) as process:
+            try:
+                self.assertTrue(self.server.started.wait(timeout=5))
+                process.send_signal(signal.SIGINT)
+                process.communicate(timeout=3)
+                self.assertNotEqual(process.returncode, 0)
+            finally:
+                self.server.release.set()
+                if process.poll() is None:
+                    process.kill()
+        self.assertFalse((self.home / "result.tar").exists())
+        self.assertEqual(list(self.home.glob(".nan-gpu-*")), [])
+
+    def test_examples(self):
+        # The fenced examples are independent, non-billable previews only.
+        examples = [shlex.split(line) for block in SKILL.read_text().split("```bash\n")[1:]
+                    for line in block.split("```")[0].splitlines() if line.strip()]
+        self.assertTrue(examples)
+        kinds = set()
+        for example in examples:
+            with self.subTest(example=example):
+                self.server.response = {"currency": "eur", "quotes": [
+                    {"id": ID, "max_cost_micros": 751001, "recovery": "none"}]}
+                argv = [ID if word in ("DATA_ID", "JOB_ID") else word for word in example]
+                self.server.calls.clear()
+                result = self.invoke(argv)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout), self.server.response)
+                self.assertEqual(len(self.server.calls), 1)
+                path, data = self.server.calls[0]
+                self.assertIn(path, ("/api/gpu/jobs/quotes?regions=2", "/api/gpu/quotes?regions=2"))
+                body = json.loads(data)
+                self.assertIn(body["minutes"], range(5, 121))
+                self.assertEqual(body["billing_mode"], "allocation")
+                job = body.get("job", {})
+                if job.get("resume_from"):
+                    self.assertEqual(job, {"kind": job["kind"], "resume_from": ID})
+                    self.assertNotIn("model", body)
+                    kinds.add("resume")
+                else:
+                    kinds.add(job.get("kind", "endpoint"))
+        self.assertEqual(kinds, {"endpoint", "train", "finetune", "quantize",
+                                 "simulation", "abliterate", "resume"})
+
+
+if __name__ == "__main__":
+    unittest.main()
