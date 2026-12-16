@@ -1,0 +1,3 @@
+interface:
+  display_name: "NaN Dedicated GPU"
+  short_description: "Quote and manage NaN GPU endpoints and batch jobs"
