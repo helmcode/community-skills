@@ -198,12 +198,53 @@ class Examples(unittest.TestCase):
         for term in ("at least two tokens", "<|", "startup charges", "chat markers", "prompt uniqueness and length after staging"):
             self.assertIn(term, guide)
 
+    def test_export_choices(self):
+        text = SKILL.read_text()
+        for item in ("nan update", "0.2.9", "attention", "Inkling", "truncated",
+                     "--adapter", "W4A16_NVFP4", "groups of 16", "128 × 128", "tensor_types", "quantization_unsupported"):
+            self.assertIn(item, text)
+        for fmt in "int8 nvfp4 gguf-q4_k_m gguf-q5_k_m gguf-q6_k gguf-q8_0 gguf-q4_0 gguf-q5_0 gguf-q3_k_m gguf-q2_k gguf-q4_k_s gguf-q5_k_s".split():
+            self.assertIn(fmt,text)
+
+    def test_publishing_and_training(self):
+        text = SKILL.read_text()
+        for item in ("--base-precision nf4", "QLoRA", "FP8", "AWQ", "GPTQ",
+                     "nan gpu jobs publish", "--private-repo", "--confirm", "new private",
+                     "HF_TOKEN", "128 to 4096", "truncated"):
+            self.assertIn(item, text)
+
+    def test_preflight_before_dataset(self):
+        guide = SKILL.read_text()
+        before = len(self.server.calls)
+        self.assertNotIn("Inkling 2 Loop", guide)
+        self.assertIn("GGUF, NVFP4, FP8, AWQ and GPTQ require", guide)
+        self.assertIn("already exported in the agent's environment", guide)
+        for model in ("google/gemma-4-31B-it", "google/gemma-4-26B-A4B-it", "thinkingmachines/Inkling-2-Mini"):
+            command = next(part for part in guide.split("`")
+                           if part.startswith("nan gpu jobs check ") and model in part)
+            self.assertLess(guide.index(command), guide.index("nan gpu jobs upload"))
+            kind = "abliterate" if "Inkling" in model else "finetune"
+            self.server.response = {"eligible": True, "model": model, "job": {"kind": kind, "adapter": kind == "abliterate"},
+                                    "requires_dataset": True, "restricted": False, "min_vram_gb": 80}
+            result = self.invoke(shlex.split(command))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(json.loads(result.stdout)["requires_dataset"])
+            path, raw = self.server.calls[-1]
+            self.assertEqual(path, "/api/gpu/jobs/check")
+            body = json.loads(raw)
+            self.assertEqual(body["model"], model)
+            self.assertEqual(body["job"]["kind"], kind)
+            self.assertNotIn("data_id", body["job"])
+            self.assertEqual(body["job"].get("adapter", False), kind == "abliterate")
+        self.assertEqual(len(self.server.calls) - before, 3)
+
     def test_examples(self):
         # The fenced examples are independent, non-billable previews only.
         examples = [shlex.split(line) for block in SKILL.read_text().split("```bash\n")[1:]
                     for line in block.split("```")[0].splitlines() if line.strip()]
         self.assertTrue(examples)
         kinds = set()
+        exports = set()
         simulations = {}
         for example in examples:
             with self.subTest(example=example):
@@ -227,9 +268,19 @@ class Examples(unittest.TestCase):
                     kinds.add("resume")
                 else:
                     kinds.add(job.get("kind", "endpoint"))
+                    if job.get("kind") == "quantize":
+                        exports.add(job.get("quantization", "int8"))
+                        if job.get("quantization") in ("awq", "gptq"):
+                            self.assertEqual(job.get("data_id"),ID)
+                    if job.get("base_precision"):
+                        self.assertEqual(job["kind"], "finetune")
+                        exports.add(job["base_precision"])
+                    if job.get("kind") == "abliterate" and job.get("adapter"):
+                        exports.add("adapter")
                     if job.get("kind") == "simulation":
                         spot = body.pop("spot", False)
                         simulations[spot] = body
+        self.assertEqual(exports, {"adapter", "int8", "gguf-q4_k_m", "nvfp4", "fp8", "nf4", "awq", "gptq"})
         self.assertEqual(simulations.keys(), {False, True})
         self.assertEqual(simulations[False], simulations[True])
         self.assertEqual(kinds, {"endpoint", "train", "finetune", "quantize",
