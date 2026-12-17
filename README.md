@@ -4,7 +4,7 @@ Teach your coding agent how to use NaN tools. [Browse all skills](skills/) or st
 
 ## nan-gpu
 
-Use [nan-gpu](skills/nan-gpu/SKILL.md) with **Claude Code** or **Pi** to check a model, compare GPU offers and follow a job from launch to download. Start with a simulation quote. It needs no model, dataset or GPU allocation.
+Use [nan-gpu](skills/nan-gpu/SKILL.md) with your favorite agent that supports Agent Skills and shell commands to check a model, compare GPU offers and follow a job from launch to download. Start with a simulation quote. It needs no model, dataset or GPU allocation.
 
 ### 1. Sign in
 
@@ -44,6 +44,16 @@ npx skills add https://github.com/helmcode/community-skills/tree/main/skills/nan
 ```text
 /skill:nan-gpu Compare five-minute Spot and on-demand quotes for a Brownian motion simulation in Europe. Use 100 steps and seed 7. Show the total EUR caps and expiry. Do not launch.
 ```
+
+#### OMP and other agents
+
+With a local copy of this repository, start OMP from its root and load the skill explicitly.
+
+```bash
+omp --skill ./skills/nan-gpu/SKILL.md -p "Use nan-gpu to compare five-minute Spot and on-demand simulation quotes in Europe with 100 steps and seed 7. Show the total EUR caps and expiry. Do not launch."
+```
+
+For other agents, install the `skills/nan-gpu` directory in the project skill location supported by the agent. Verify that the agent loads `SKILL.md` and can run `nan gpu --help` and privately check `nan gpu status --json` in the same environment as your signed-in CLI. Start with the price-only prompt above. Do not copy session files or API keys into a project.
 
 ### 3. Review the offer
 

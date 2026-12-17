@@ -63,6 +63,34 @@ class AgentGuide(unittest.TestCase):
                         "job_model_too_large", "text only", "128 GiB", "64 GiB"):
             self.assertIn(keyword, guide)
 
+    def test_agent_contract(self):
+        guide = SKILL.read_text()
+        for term in ("stderr", "launch_outcome_unknown", "key_outcome_unknown",
+                     "key_not_saved", "job_storage_unavailable", "price_changed",
+                     "allocation_failed", "billing_started_at", "billing_ended_at",
+                     "failure", "startup_seconds", "release_seconds", "hourly_micros",
+                     "gpu_count", "expires_at", "keys[]", "deployments[]", "jobs[]",
+                     "quotes[]", "PEFT", "BLOOM", "Llama"):
+            self.assertIn(term, guide)
+        for phrase in ("Never revoke by name alone", "Do not retry blindly",
+                       "Never add consent flags by default", "Do not delete user files",
+                       "set -o pipefail", "Never inspect or bypass", "compatibility"):
+            self.assertIn(phrase, guide)
+        readme = (SKILL.parents[2] / "README.md").read_text()
+        self.assertIn("your favorite agent", readme)
+        self.assertIn("omp --skill", readme)
+        self.assertIn("nan-gpu/SKILL.md", readme)
+
+    def test_independent_consent_flags(self):
+        guide = SKILL.read_text()
+        for compatibility in ("verified", "unverified"):
+            for restricted in (True, False):
+                prefix = f"| `{compatibility}` | `{str(restricted).lower()}` |"
+                rows = [line for line in guide.splitlines() if line.startswith(prefix)]
+                self.assertEqual(len(rows), 1)
+                self.assertEqual("--accept-restricted" in rows[0], restricted)
+                self.assertEqual("--accept-unverified" in rows[0], compatibility == "unverified")
+
     def test_project_install_and_invocation(self):
         guide = (SKILL.parents[2] / "README.md").read_text()
         path = SKILL.parent.relative_to(SKILL.parents[2])
