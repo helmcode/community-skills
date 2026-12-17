@@ -18,7 +18,7 @@ Use an endpoint for interactive inference and a managed job for a finite computa
 
 For inference, first run `nan gpu check OWNER/MODEL --json`. Repeat any `--lora OWNER/ADAPTER` or `--text-only` choice when quoting. Respect the supported context length and use `--context-length` or `--max-sequences` as needed.
 
-Choose a supported Safetensors model with a compatible tokenizer. Avoid pickle, remote code and prequantized checkpoints. Training uses text only. Qwen3 and Qwen3.5 dense text decoders are also eligible for LoRA. Supported MoE decoders include Qwen3 MoE, Qwen3.5 MoE and Qwen4 MoE. A multimodal base can accept text examples without training its vision encoder. Budget for all experts on one GPU, including those inactive for a given token.
+Choose a supported Safetensors model with a compatible tokenizer. Avoid pickle, remote code and prequantized checkpoints. Training uses text only. LoRA eligibility depends on the checkpoint, tokenizer and target layers. Families include Llama, BLOOM, GPT-NeoX, Granite, Phi and Qwen. Check the exact revision with a `finetune` quote before promising support. A quote does not guarantee successful loading. A PEFT adapter must be paired with the original base revision. Supported MoE decoders include Qwen3 MoE, Qwen3.5 MoE and Qwen4 MoE. A multimodal base can accept text examples without training its vision encoder. Budget for all experts on one GPU, including those inactive for a given token.
 
 If `training_checkpoint_too_large` appears, full training cannot save its optimizer and weights within 64 GiB. Explain the difference and ask before switching to LoRA. For `job_model_too_large` choose a smaller checkpoint with the user's agreement. LoRA input is limited to 128 GiB. Do not treat capacity or a checkpoint limit as evidence that MoE is unsupported. The job quote checks eligibility. An inference check alone cannot establish job compatibility.
 
@@ -51,7 +51,38 @@ nan gpu jobs quote abliterate OWNER/MODEL --data-id DATA_ID --minutes 60 --json
 
 Filter `quotes` locally for eligible hardware, region, duration, interruption policy and `available_micros` from `nan gpu status --json`. Compare `max_cost_micros` as integers, with 1000000 micros per EUR. Show Spanish decimal commas and put the currency symbol last in human summaries. For example, show `4500000` micros as `4,5 €`. Leave JSON unchanged and use an ungrouped decimal point in `--max-eur 4.5`. Never round the maximum for display or execution. Show every significant fractional digit up to six. Include the exact CLI argument when asking for approval. For example, 2375000 micros is 2,375 € with a decimal comma, or `--max-eur 2.375`. Convert from integer micros, never from localized text. Present a compact table showing GPU, count, region, Spot risk, hourly EUR rate, expiry and maximum total including billable startup and release. A price inquiry ends here.
 
+## Parse CLI output safely
+
+Keep stdout and stderr separate and check the CLI exit code before parsing stdout. A pipeline can hide an error when the last command succeeds. Capture the result locally, then project only the fields needed for the task. In Bash, use `set -o pipefail` with pipelines. Keep shell tracing off. Never inspect or bypass execution guards, wrappers or credential stores. If a tool blocks a command, report it and stop that operation.
+
+| Command with `--json` | Fields to use |
+| --- | --- |
+| `gpu status` | `currency`, `available_micros`, `active_jobs`, `deployments[]` |
+| `gpu keys ls` | `keys[]` for global keys, `legacy_keys[]` for older keys. Never revoke by name alone. |
+| Either quote | `quotes[]` with `id`, `model`, `gpu`, `gpu_count`, `region`, `spot`, `hourly_micros`, `max_cost_micros`, `startup_seconds`, `minutes`, `release_seconds`, `expires_at`, `compatibility` and `requires_consent` |
+| Either launch | `deployment.id` for management. Use `endpoint_id` from a ready inference deployment for chat. |
+| `gpu jobs ls` or `gpu jobs show ID` | `jobs[]` or `job`. Check rental `status` separately from `job_state`. Inspect `failure` and `failure_code` when present. |
+
+Use `max_cost_micros` for the ceiling. Do not reconstruct it from an hourly estimate, the Spot bid, or the running minutes alone. Show startup and release allowances separately. Filter by every requested constraint and reject expired quotes before sorting.
+
+On failure with CLI 0.2.7 or later, expect a nonzero exit and a JSON object on stderr with `error`, `message` and optional HTTP `status`. Older versions can return plain text. If output is missing or malformed, treat a mutation as uncertain. Do not retry blindly.
+
+- `launch_outcome_unknown` or a lost response means check `nan gpu status --json` or `nan gpu jobs ls --json` before any further action. Compare the original model, job kind, time and deployment ID if known. If the result is ambiguous, ask the operator to reconcile it. Never assume a timeout means nothing started.
+- `key_outcome_unknown` means check `nan gpu keys ls --json` before creating another key. For `key_not_saved` identify the exact key ID and obtain authorization to revoke that key. Do not read the file into chat.
+- `job_storage_unavailable` with HTTP 409 can occur after quoting. Active jobs reserve room for results within 128 GiB. Wait for settlement or file expiry, then request a new quote and approval. Do not delete user files.
+- For `price_changed` or `allocation_failed`, check the terminal rental status and `billing_started_at`, `billing_ended_at` and `cost_micros`. A missing billing end while stopping does not establish release. Explain the outcome and obtain approval before another purchase.
+- `architecture_unsupported`, `unsupported_weights` and missing capacity describe different problems. Report the actual operation and error. Do not silently substitute another model, region or job type. For Hugging Face access errors, report that the requested revision could not be read. Avoid guessing whether an existing token is connected.
+
 ## Launch and follow through
+
+Never add consent flags by default. Inspect both fields on the exact quote. An approved budget does not imply consent to share private weights or try an unverified model. Stop if a field is missing or unexpected. Each flag needs separate, explicit consent before launch.
+
+| `compatibility` | `requires_consent` | Flags after the corresponding approvals |
+| --- | --- | --- |
+| `verified` | `false` | None |
+| `verified` | `true` | `--accept-restricted` |
+| `unverified` | `false` | `--accept-unverified` |
+| `unverified` | `true` | `--accept-unverified` and `--accept-restricted` |
 
 - Launch only with explicit user approval covering the workload, selected terms and maximum EUR total. Signing in alone never authorizes spending. Obtain separate consent before adding `--accept-restricted` for sharing restricted weights or `--accept-unverified` for startup charges despite possible failure. Never increase a cap to make an offer fit.
 - Pass the selected quote's `id` to `nan gpu launch QUOTE_ID --max-eur EUR --json` for inference or `nan gpu jobs launch QUOTE_ID --max-eur EUR --json` for a job. Use a decimal with at most six fractional digits. If the offer expired, obtain a fresh quote and present the new terms for approval before launching. If the response is lost or unreadable, billing may have started. Check `nan gpu status --json` for inference or `nan gpu jobs ls --json` for jobs before retrying the same quote ID. Never buy a replacement automatically.
