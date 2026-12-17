@@ -1,0 +1,62 @@
+# NaN community skills
+
+Teach your coding agent how to use NaN tools. [Browse all skills](skills/) or start with a GPU price comparison.
+
+## nan-gpu
+
+Use [nan-gpu](skills/nan-gpu/SKILL.md) with **Claude Code** or **Pi** to check a model, compare GPU offers and follow a job from launch to download. Start with a simulation quote. It needs no model, dataset or GPU allocation.
+
+### 1. Sign in
+
+[Install the NaN CLI](https://nan.builders/docs/nan-cli) on the machine where your agent runs. In your own terminal, complete sign-in in the browser and verify access.
+
+```bash
+nan auth login
+nan gpu status --json
+```
+
+The agent uses that session when it runs the CLI. Keep the output private. The session can spend GPU credits and manage dedicated keys, so only use it in a trusted project. Connect private or gated repositories in [Dedicated GPU](https://cloud.nan.builders/gpu) with a Hugging Face token that has read access. Never paste tokens into agent chat.
+
+### 2. Install in your project
+
+Review the [skill instructions](https://github.com/helmcode/community-skills/tree/main/skills/nan-gpu) first. Run the command for your agent from the project root using Node.js and npx. Choose project scope if prompted. Reopen the agent in that directory.
+
+#### Claude Code
+
+```bash
+npx skills add https://github.com/helmcode/community-skills/tree/main/skills/nan-gpu -a claude-code
+```
+
+In [Claude Code](https://code.claude.com/docs/en/skills), type the following in chat.
+
+```text
+/nan-gpu Compare five-minute Spot and on-demand quotes for a Brownian motion simulation in Europe. Use 100 steps and seed 7. Show the total EUR caps and expiry. Do not launch.
+```
+
+#### Pi
+
+```bash
+npx skills add https://github.com/helmcode/community-skills/tree/main/skills/nan-gpu -a pi
+```
+
+[Pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md) loads project skills after you trust the project. Type the following in chat.
+
+```text
+/skill:nan-gpu Compare five-minute Spot and on-demand quotes for a Brownian motion simulation in Europe. Use 100 steps and seed 7. Show the total EUR caps and expiry. Do not launch.
+```
+
+### 3. Review the offer
+
+Expect an available GPU, count, region, hourly price, maximum total and expiration for each offer. Spot may be interrupted. If a mode has no capacity, the agent should say so. A quote reserves no credit.
+
+To launch, choose one offer and explicitly approve its workload and maximum EUR total. Startup and release count toward the total. If the quote expires, ask for a fresh quote and review its terms before proceeding. After an interrupted launch request, ask the agent to check for an existing allocation first. Save results promptly. Artifacts expire after 24 hours.
+
+### More requests to try
+
+| Goal | Ask your agent |
+| --- | --- |
+| [Private endpoint](https://nan.builders/docs/dedicated-gpu) | Check whether my model and LoRA adapter are compatible. Compare 15-minute quotes. Stop before deployment. |
+| [Fine-tuning](https://nan.builders/docs/dedicated-gpu-training) | Validate my local JSONL without printing examples. Explain the difference between updating every weight and training an adapter. Ask before uploading. |
+| [Quantization](https://nan.builders/docs/dedicated-gpu-quantization) | Price an INT8 export and explain how to measure reconstruction error. Do not launch. |
+| [Simulation](https://nan.builders/docs/dedicated-gpu-simulation) | Compare the mean squared displacement in my finished report with the prediction at one second. |
+| [Abliteration](https://nan.builders/docs/dedicated-gpu-abliteration) | Check model and prompt-pair requirements. Plan a held-out evaluation of legitimate requests and quality before spending anything. |
