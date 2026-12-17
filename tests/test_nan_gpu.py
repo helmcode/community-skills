@@ -41,7 +41,7 @@ class API(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(json.dumps(response).encode())
 
-    do_POST = do_GET = request_gpu
+    do_POST = do_GET = do_DELETE = request_gpu
 
 
 class AgentGuide(unittest.TestCase):
@@ -82,14 +82,30 @@ class AgentGuide(unittest.TestCase):
         self.assertIn("nan-gpu/SKILL.md", readme)
 
     def test_independent_consent_flags(self):
-        guide = SKILL.read_text()
+        guide = SKILL.read_text().split("## Launch and follow through", 1)[1]
+        self.assertIn("| `compatibility` | `requires_consent` | `restricted` |", guide)
+        self.assertIn("Treat an absent `restricted` as `false`", guide)
+        self.assertIn("Stop if", guide)
+        rows = [line for line in guide.splitlines()
+                if line.startswith(("| `verified`", "| `unverified`"))]
+        self.assertEqual(len(rows), 4)
         for compatibility in ("verified", "unverified"):
+            unverified = compatibility == "unverified"
             for restricted in (True, False):
-                prefix = f"| `{compatibility}` | `{str(restricted).lower()}` |"
-                rows = [line for line in guide.splitlines() if line.startswith(prefix)]
-                self.assertEqual(len(rows), 1)
-                self.assertEqual("--accept-restricted" in rows[0], restricted)
-                self.assertEqual("--accept-unverified" in rows[0], compatibility == "unverified")
+                prefix = f"| `{compatibility}` | `{json.dumps(unverified)}` | `{json.dumps(restricted)}` |"
+                matches = [line for line in rows if line.startswith(prefix)]
+                self.assertEqual(len(matches), 1, prefix)
+                self.assertEqual("--accept-restricted" in matches[0], restricted)
+                self.assertEqual("--accept-unverified" in matches[0], unverified)
+
+    def test_simulation_and_portal_scope(self):
+        guide = SKILL.read_text()
+        simulation = next(line for line in guide.splitlines() if line.startswith("| `simulation`"))
+        for term in ("2D Brownian", "65,536", "final positions", "one second", "4D", "95%"):
+            self.assertIn(term, simulation)
+        for term in ("auto-recharge", "pause", "resume", "automatic Spot recovery", "vLLM"):
+            self.assertIn(term, guide)
+        self.assertIn("`nan gpu keys revoke KEY_ID --endpoint ENDPOINT_ID`", guide)
 
     def test_project_install_and_invocation(self):
         guide = (SKILL.parents[2] / "README.md").read_text()
@@ -136,6 +152,16 @@ class Examples(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), self.server.response)
         self.assertEqual(self.server.calls, [("/api/gpu", b"")])
+
+    def test_legacy_revoke_uses_endpoint_scope(self):
+        self.server.response = {"ok": True}
+        endpoint = "9ee028ee-264d-4c44-a8ac-d4080bf58f6e"
+        command = next(part for part in SKILL.read_text().split("`")
+                       if part.startswith("nan gpu keys revoke ") and "--endpoint" in part)
+        ids = {"KEY_ID": ID, "ENDPOINT_ID": endpoint}
+        result = self.invoke([ids.get(word, word) for word in shlex.split(command)])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.server.calls, [(f"/api/gpu/deployments/{endpoint}/keys/{ID}", b"")])
 
     def test_unknown_launch_outcome(self):
         self.server.response = {"deployment": {"id": "invalid"}}
