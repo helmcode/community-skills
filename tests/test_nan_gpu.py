@@ -56,6 +56,13 @@ class AgentGuide(unittest.TestCase):
                        "--accept-unverified", "Never buy a replacement automatically"):
             self.assertIn(phrase, guide)
 
+    def test_sparse_text_training(self):
+        guide = SKILL.read_text()
+        self.assertNotIn("multimodal or mixture-of-experts checkpoints", guide)
+        for keyword in ("name: nan-gpu", "Never round", "--max-eur 2.375", "4,5 €", "4.5", "Qwen4-35B-A3B", "MoE", "all experts", "training_checkpoint_too_large",
+                        "job_model_too_large", "text only", "128 GiB", "64 GiB"):
+            self.assertIn(keyword, guide)
+
     def test_project_install_and_invocation(self):
         guide = (SKILL.parents[2] / "README.md").read_text()
         path = SKILL.parent.relative_to(SKILL.parents[2])

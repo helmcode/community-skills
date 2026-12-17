@@ -49,7 +49,7 @@ npx skills add https://github.com/helmcode/community-skills/tree/main/skills/nan
 
 Expect an available GPU, count, region, hourly price, maximum total and expiration for each offer. Spot may be interrupted. If a mode has no capacity, the agent should say so. A quote reserves no credit.
 
-To launch, choose one offer and explicitly approve its workload and maximum EUR total. Startup and release count toward the total. If the quote expires, ask for a fresh quote and review its terms before proceeding. After an interrupted launch request, ask the agent to check for an existing allocation first. Save results promptly. Artifacts expire after 24 hours.
+To launch, choose one offer and explicitly approve its workload and maximum EUR total. Startup and release count toward the total. If the quote expires, ask for a fresh quote and review its terms before proceeding. Duplicate allocations are billed separately. After an interrupted launch request, ask the agent to check for an existing allocation first. Save results promptly. Artifacts expire after 24 hours.
 
 ### More requests to try
 
