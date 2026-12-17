@@ -44,6 +44,35 @@ class API(BaseHTTPRequestHandler):
     do_POST = do_GET = request_gpu
 
 
+class AgentGuide(unittest.TestCase):
+    def test_browser_login_and_spend_controls(self):
+        guide = SKILL.read_text()
+        access = guide.split("## Establish access", 1)[1].split("## ", 1)[0]
+        for phrase in ("nan auth login", "nan gpu status --json", "revoked", "read access"):
+            self.assertIn(phrase, access)
+        for obsolete in ("CLI access", "24 hours", "match the displayed code"):
+            self.assertNotIn(obsolete, access)
+        for phrase in ("explicit user approval", "fresh quote", "--max-eur", "--accept-restricted",
+                       "--accept-unverified", "Never buy a replacement automatically"):
+            self.assertIn(phrase, guide)
+
+    def test_sparse_text_training(self):
+        guide = SKILL.read_text()
+        self.assertNotIn("multimodal or mixture-of-experts checkpoints", guide)
+        for keyword in ("name: nan-gpu", "Never round", "--max-eur 2.375", "4,5 €", "4.5", "Qwen4-35B-A3B", "MoE", "all experts", "training_checkpoint_too_large",
+                        "job_model_too_large", "text only", "128 GiB", "64 GiB"):
+            self.assertIn(keyword, guide)
+
+    def test_project_install_and_invocation(self):
+        guide = (SKILL.parents[2] / "README.md").read_text()
+        path = SKILL.parent.relative_to(SKILL.parents[2])
+        source = f"https://github.com/helmcode/community-skills/tree/main/{path}"
+        for agent, command in (("claude-code", "/nan-gpu"), ("pi", "/skill:nan-gpu")):
+            self.assertIn(f"npx skills add {source} -a {agent}", guide)
+            self.assertIn(command, guide)
+        self.assertIn("nan gpu status --json", guide)
+
+
 @unittest.skipUnless(os.environ.get("NAN_CLI_BINARY"), "requires a local nan binary")
 class Examples(unittest.TestCase):
     def setUp(self):
@@ -72,6 +101,13 @@ class Examples(unittest.TestCase):
             [self.binary, *argv[1:]], cwd=self.home, timeout=5,
             capture_output=True, text=True, check=False, env=self.environment(),
         )
+
+    def test_status_uses_browser_session_without_another_request(self):
+        self.server.response = {"currency": "eur", "available_micros": 751001, "deployments": []}
+        result = self.invoke(["nan", "gpu", "status", "--json"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), self.server.response)
+        self.assertEqual(self.server.calls, [("/api/gpu", b"")])
 
     def test_unknown_launch_outcome(self):
         self.server.response = {"deployment": {"id": "invalid"}}
@@ -114,6 +150,7 @@ class Examples(unittest.TestCase):
                     for line in block.split("```")[0].splitlines() if line.strip()]
         self.assertTrue(examples)
         kinds = set()
+        simulations = {}
         for example in examples:
             with self.subTest(example=example):
                 self.server.response = {"currency": "eur", "quotes": [
@@ -136,6 +173,11 @@ class Examples(unittest.TestCase):
                     kinds.add("resume")
                 else:
                     kinds.add(job.get("kind", "endpoint"))
+                    if job.get("kind") == "simulation":
+                        spot = body.pop("spot", False)
+                        simulations[spot] = body
+        self.assertEqual(simulations.keys(), {False, True})
+        self.assertEqual(simulations[False], simulations[True])
         self.assertEqual(kinds, {"endpoint", "train", "finetune", "quantize",
                                  "simulation", "abliterate", "resume"})
 
