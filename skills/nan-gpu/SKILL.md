@@ -131,6 +131,12 @@ nan gpu jobs quote abliterate OWNER/MODEL --data-id DATA_ID --minutes 60 --json
 
 Filter `quotes` locally for eligible hardware, region, duration, interruption policy and `available_micros` from `nan gpu status --json`. Compare `max_cost_micros` as integers, with 1000000 micros per EUR. Show Spanish decimal commas and put the currency symbol last in human summaries. For example, show `4500000` micros as `4,5 €`. Leave JSON unchanged and use an ungrouped decimal point in `--max-eur 4.5`. Never round the maximum for display or execution. Show every significant fractional digit up to six. Include the exact CLI argument when asking for approval. For example, 2375000 micros is 2,375 € with a decimal comma, or `--max-eur 2.375`. Convert from integer micros, never from localized text. Present a compact table showing GPU, count, region, Spot risk, hourly EUR rate, expiry and maximum total including billable startup and release. A price inquiry ends here.
 
+## Funding cutoff
+
+Read `available_micros` from `nan gpu status --json` as the spendable balance. A zero value can mean that credit is already held. The existing funded window continues. Unlimited inference renews in 15-minute windows. If credit cannot cover the next window, the endpoint pauses at the funded deadline.
+
+If a refund or payment dispute makes `available_micros` negative while holds are active, expect an account-wide shutdown of dedicated GPUs. NaN stops unlimited and timed endpoints and jobs and cancels any pending Spot replacement. There is no automatic recovery after this cutoff. Monitor affected rentals through verified settlement and do not retry automatically. After adding credit, get a new quote and fresh approval before restarting any endpoint or job.
+
 ## Parse CLI output safely
 
 Keep stdout and stderr separate and check the CLI exit code before parsing stdout. A pipeline can hide an error when the last command succeeds. Capture the result locally, then project only the fields needed for the task. In Bash, use `set -o pipefail` with pipelines. Keep shell tracing off. Never inspect or bypass execution guards, wrappers or credential stores. If a tool blocks a command, report it and stop that operation.
@@ -174,6 +180,8 @@ Never add consent flags by default. On the selected quote, `requires_consent` is
 ## Monitor paired evaluation and transfers
 
 Use `nan gpu jobs show JOB_ID --json`. The current API (0.8.488) reports 102 checks for paired evaluations. A pause at step 57 can mean the worker is comparing candidates. The total counts checks, not minutes. A quality gate can stop the run early. Report the last observed step and failure code. Do not infer the cause or the refusal rate from the step. Use measured before and after counts from a completed report, and distinguish synthetic labels from model responses.
+
+Treat `baseline_insufficient_refusals` and `baseline_truncated` as separate stop reasons for evaluation. The first means too few original replies were classified as refusals to measure a reduction. The second means too many original replies hit the generation limit. Both leave no artifact and support no quality claim. Make no blind paid retries. Explain the reason before requesting a new quote and approval.
 
 The worker still has to package and transfer the archive after the last check. During upload, `upload_bytes` is a partial count and may reset on a retry. Wait for a completed result before downloading.
 
