@@ -98,6 +98,23 @@ class AgentGuide(unittest.TestCase):
                 self.assertEqual("--accept-restricted" in matches[0], restricted)
                 self.assertEqual("--accept-unverified" in matches[0], unverified)
 
+    def test_publish_wait_contract(self):
+        guide = SKILL.read_text()
+        access = guide.split("## Establish access", 1)[1].split("## ", 1)[0]
+        self.assertIn("0.2.11", access)
+        publish = guide.split("## Optional private publication", 1)[1].split("## ", 1)[0]
+        for phrase in (
+            "nan gpu jobs publish JOB_ID --wait --private-repo OWNER/NEW_NAME --confirm --json",
+            "explicit authorization for the job and destination",
+            "HF_TOKEN", "local environment", "3 hours", "duplicate submissions",
+            "does not stop the rental", "job_state=done", "artifact_bytes",
+            "publication_not_started", "without human review", "shorter timeout",
+        ):
+            self.assertIn(phrase, publish)
+        self.assertIn("102 checks", guide)
+        self.assertIn("step 57", guide)
+        self.assertIn("upload_bytes", guide)
+
     def test_simulation_and_portal_scope(self):
         guide = SKILL.read_text()
         simulation = next(line for line in guide.splitlines() if line.startswith("| `simulation`"))
@@ -145,6 +162,22 @@ class Examples(unittest.TestCase):
             [self.binary, *argv[1:]], cwd=self.home, timeout=5,
             capture_output=True, text=True, check=False, env=self.environment(),
         )
+
+    def test_publish_wait_stops_on_failed_job(self):
+        command = next(part for part in SKILL.read_text().split("`")
+                       if part.startswith("nan gpu jobs publish JOB_ID --wait"))
+        argv = shlex.split(command.replace("JOB_ID", ID).replace("OWNER/NEW_NAME", "test/new"))
+        self.server.response = {"job": {"id": ID, "status": "stopped", "model": "owner/base",
+                                       "job": {"kind": "train"}, "job_state": "failed"}}
+        env = self.environment()
+        env.update(HF_TOKEN="fixture-write", PATH=os.defpath)
+        result = subprocess.run([self.binary, *argv[1:]], cwd=self.home, env=env,
+                                timeout=5, capture_output=True, text=True, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
+        self.assertNotIn("fixture-write", result.stderr)
+        self.assertEqual(json.loads(result.stderr)["error"], "publication_not_started")
+        self.assertEqual(self.server.calls, [(f"/api/gpu/jobs/{ID}", b"")])
 
     def test_status_uses_browser_session_without_another_request(self):
         self.server.response = {"currency": "eur", "available_micros": 751001, "deployments": []}
