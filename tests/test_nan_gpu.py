@@ -2,6 +2,8 @@
 
 NAN_CLI_BINARY=/path/to/nan python3 tests/test_nan_gpu.py
 """
+import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -45,6 +47,16 @@ class API(BaseHTTPRequestHandler):
 
 
 class AgentGuide(unittest.TestCase):
+    def test_local_preparation_precedes_access(self):
+        guide = SKILL.read_text()
+        local = guide.split("## Establish access", 1)[0]
+        for term in ("prepare-python", "0.2.12", "local_only", "sha256", "plaintext",
+                     "256 KiB", "1 MiB", "2 MiB", "Never upload", "no GPU",
+                     "invalid_source", "invalid_input", "bundle_too_large", "prepare_write_failed"):
+            self.assertIn(term, local)
+        self.assertNotIn("nan gpu status", local)
+        self.assertNotIn("nan auth login", local)
+
     def test_browser_login_and_spend_controls(self):
         guide = SKILL.read_text()
         access = guide.split("## Establish access", 1)[1].split("## ", 1)[0]
@@ -162,6 +174,45 @@ class Examples(unittest.TestCase):
             [self.binary, *argv[1:]], cwd=self.home, timeout=5,
             capture_output=True, text=True, check=False, env=self.environment(),
         )
+
+    def test_offline_bundle_example(self):
+        command = next((part for part in SKILL.read_text().split("`")
+                        if part.startswith("nan gpu jobs prepare-python main.py --input")), None)
+        self.assertIsNotNone(command, "missing offline Python example")
+        self.assertIn("--out PRIVATE_DIR/job.json", command)
+        private = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="private folder ")))
+        (self.home / ".config/nan/session.json").unlink()
+        source = b"open('ran', 'x').close()\nraise SystemExit(123)\n"
+        data = bytes(range(1, 9))
+        (self.home / "main.py").write_bytes(source)
+        (self.home / "input.bin").write_bytes(data)
+        args = [arg.replace("PRIVATE_DIR", str(private)) for arg in shlex.split(command)]
+        result = self.invoke(args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = json.loads(result.stdout)
+        self.assertIs(receipt["local_only"], True)
+        bundle = private / "job.json"
+        raw = bundle.read_bytes()
+        self.assertEqual(receipt["sha256"], hashlib.sha256(raw).hexdigest())
+        self.assertEqual(receipt["output_bytes"], len(raw))
+        self.assertEqual(json.loads(raw), {"version": 1, "source": source.decode(),
+                                            "input_b64": base64.b64encode(data).decode()})
+        self.assertNotIn("SystemExit", result.stdout + result.stderr)
+        again = self.invoke(args)
+        self.assertNotEqual(again.returncode, 0)
+        self.assertEqual(bundle.read_bytes(), raw)
+        self.assertIn(json.loads(again.stderr)["error"], ("invalid_arguments", "prepare_write_failed"))
+        extra = private / "no-data.json"
+        short = args[:5] + ["--out", str(extra), "--json"]
+        self.assertEqual(self.invoke(short).returncode, 0)
+        self.assertEqual(json.loads(extra.read_bytes())["input_b64"], "")
+        (self.home / "main.py").write_bytes(b"bad\x00source")
+        bad = self.invoke(args)
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertEqual(json.loads(bad.stderr)["error"], "invalid_source")
+        self.assertFalse((self.home / "job.json").exists())
+        self.assertFalse((self.home / "ran").exists())
+        self.assertFalse(self.server.calls)
 
     def test_publish_wait_stops_on_failed_job(self):
         command = next(part for part in SKILL.read_text().split("`")
