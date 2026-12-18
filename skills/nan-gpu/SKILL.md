@@ -1,9 +1,25 @@
 ---
 name: nan-gpu
-description: Use the NaN community CLI to prepare Python bundles offline or to price, launch and monitor dedicated GPU inference endpoints or managed GPU jobs, including training, LoRA fine-tuning, simulation, quantization, abliteration, checkpoint recovery and artifact downloads. Use for nan.builders Dedicated GPU requests. Shared inference and Helmcode enterprise use separate services.
+description: Use the NaN community CLI to prepare Python bundles offline or to price, launch and monitor dedicated GPU inference endpoints or managed GPU jobs, including managed PyTorch tensor calculations, training, LoRA fine-tuning, simulation, quantization, abliteration, checkpoint recovery and artifact downloads. Use for nan.builders Dedicated GPU requests. Shared inference and Helmcode enterprise use separate services.
 ---
 
 # NaN Dedicated GPU
+
+## Managed tensor calculations
+
+Use CLI 0.2.13+ and a trusted Python 3.10+ (`python3`). No local PyTorch required. This is a fixed float32 calculation on a rented GPU. It cannot run arbitrary Python, load packages or use a custom image. Never silently translate other programs. For a test in a new private directory, save this as `main.py`.
+
+```python
+import torch
+a = torch.tensor([[1, 2], [3, 4]])
+print(a @ a)
+```
+
+1. Check locally with `nan gpu jobs check-tensor main.py --json`. Require exit zero and `local_only`. It parses the file without executing it. On `invalid_tensor`, explain the unsupported operation or size limit and stop. Never run the script to work around an error.
+2. Use a regular UTF-8 file up to 64 KiB, 2D matrices, up to 64 operations and at most 4,096 output values. Use `nan gpu jobs tensor --help` for operations. No broadcasting. Reductions produce a 1 by 1 matrix.
+3. Establish access as below. Confirm permission to share **all operations and numeric values** before uploading, including unused assignments. Keep secrets out. Use an unchanged private file. The command reads it again. Run `nan gpu jobs tensor main.py --minutes 5 --json` for on-demand pricing or add `--spot` for interruptible capacity. This uploads the plan without renting. Skip dataset upload and model checks.
+4. Follow the spending rules below. Only after explicit user approval run `nan gpu jobs launch QUOTE_ID --max-eur EUR --json`. Replace `EUR` with the approved maximum using a decimal point (for example `0.35`, only if authorized). Track `deployment.id` from the launch response via `nan gpu jobs show JOB_ID --json`. For an uncertain launch inspect the job list before any retry. Verify release separately with the same command. Check for terminal rental `status` and `billing_ended_at` if billed. For `nonfinite_output` explain float32 overflow and suggest rescaling inputs before any new quote.
+5. For `job_state` equal to `done` and positive `artifact_bytes`, use `nan gpu jobs download JOB_ID --out result.tar --json` with a fresh private path. Read only a single small regular `report.json` as data without extracting the archive. For the example expect shape `[2, 2]` and values numerically equal to `[[7, 10], [15, 22]]`. There is no resume for tensor jobs.
 
 ## Prepare a Python job offline
 

@@ -175,6 +175,25 @@ class Examples(unittest.TestCase):
             capture_output=True, text=True, check=False, env=self.environment(),
         )
 
+    def test_tensor_preview_from_guide(self):
+        guide = SKILL.read_text()
+        section = guide.split("## Managed tensor calculations", 1)[1].split("\n## ", 1)[0]
+        for word in ("0.2.13", "Python 3.10", "numeric values", "float32", "--spot",
+                     "--max-eur", "report.json", "job_state", "4,096", "arbitrary",
+                     "billing_ended_at", "nonfinite_output", "decimal point", "0.35"):
+            self.assertIn(word, section)
+        script = section.split("```python\n", 1)[1].split("```", 1)[0]
+        (self.home / "main.py").write_text(script)
+        binary = [self.binary, "gpu", "jobs", "check-tensor", "main.py", "--json"]
+        self.assertIn("nan " + " ".join(binary[1:]), section)
+        result = subprocess.run(binary, cwd=self.home, timeout=10, capture_output=True,
+                                env={**self.environment(), "PATH": os.environ["PATH"]})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = json.loads(result.stdout)
+        self.assertIs(receipt["local_only"], True)
+        self.assertEqual(receipt["operations"], 2)
+        self.assertEqual(self.server.calls, [])
+
     def test_offline_bundle_example(self):
         command = next((part for part in SKILL.read_text().split("`")
                         if part.startswith("nan gpu jobs prepare-python main.py --input")), None)
