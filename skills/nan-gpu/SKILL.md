@@ -1,11 +1,32 @@
 ---
 name: nan-gpu
-description: Use the NaN community CLI to price, launch and monitor dedicated GPU inference endpoints or managed GPU jobs, including training, LoRA fine-tuning, simulation, quantization, abliteration, checkpoint recovery and artifact downloads. Use for nan.builders Dedicated GPU requests. Shared inference and Helmcode enterprise use separate services.
+description: Use the NaN community CLI to prepare Python bundles offline or to price, launch and monitor dedicated GPU inference endpoints or managed GPU jobs, including training, LoRA fine-tuning, simulation, quantization, abliteration, checkpoint recovery and artifact downloads. Use for nan.builders Dedicated GPU requests. Shared inference and Helmcode enterprise use separate services.
 ---
 
 # NaN Dedicated GPU
 
+## Prepare a Python job offline
+
+Use this path only when the user asks to **package local files**. Skip account and balance checks. Hosted Python execution and custom Docker images are unavailable. If asked to run arbitrary code, explain that boundary before doing anything. Never substitute a managed job or run the program locally.
+
+1. Confirm the installed CLI supports `nan gpu jobs prepare-python --help` (0.2.12 or later). If unavailable, stop. With approval, use `nan update` on 0.2.8 or later. Otherwise refer to the [official installer](https://nan.builders/docs/cli-install). Use only files the user identified in a trusted directory. Reject symlinks, secrets and paths outside the requested scope. Create a private temporary directory outside repositories and synced folders. Replace `PRIVATE_DIR` below with its absolute path, passed as a single quoted argument with the filename.
+2. Run `nan gpu jobs prepare-python main.py --input input.bin --out PRIVATE_DIR/job.json --json`. Omit `--input input.bin` if there is no data file. This reads files without importing Python. The JSON file contains plaintext source and base64 data. Never upload it as a dataset, paste it into chat, commit it or share it with another service.
+3. Require exit zero and `local_only: true`. Check the returned `output_bytes` and `sha256` against the file locally with `wc -c` and `shasum -a 256` or `sha256sum`. Preserve the digest separately. It detects changes and says nothing about code safety. Report only the local outcome, byte counts and digest. There is no GPU reservation, job ID or charge. Stop here.
+
+On nonzero exit, read the `error` field from JSON on stderr.
+
+| Failure | Next step |
+| --- | --- |
+| `invalid_source` | Check for a nonempty regular UTF-8 file without NUL, up to 256 KiB. |
+| `invalid_input` | Check that the input is a regular file up to 1 MiB. |
+| `bundle_too_large` | The encoded JSON exceeds 2 MiB. Escaping and base64 add bytes even when each file fits. Ask before changing user data. |
+| `invalid_arguments`, `prepare_write_failed` | Check flag values and choose a new local private path. Some network filesystems lack hard links. Preserve existing files. |
+
+For a worked example, see [local Python preparation](https://nan.builders/docs/cli-gpu#prepare-a-python-job-offline).
+
 ## Establish access
+
+For hosted operations, follow these steps. Skip this section for offline Python preparation.
 
 - Use the [official CLI](https://nan.builders/docs/nan-cli) in the intended environment. Check `nan --version` and `nan gpu --help`. Job checks, export selection, paired LoRA, NF4 and private publication require 0.2.9 or later; publication `--wait` requires 0.2.11 or later. Check `nan gpu jobs publish --help` before using `--wait` and do not assume it is available. With approval use `nan update` from 0.2.8 onward. Older installations need the official installer. Resolve unexpected API or portal host overrides before sending credentials or data.
 - Run `nan gpu status --json` privately. If the session is missing, expired or revoked, ask the user to run `nan auth login` in their terminal and complete browser sign-in. Wait for the user to confirm sign-in before retrying. Do not echo raw status JSON. If the account lacks access, stop. A dedicated inference key cannot manage GPU resources.
