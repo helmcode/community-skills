@@ -37,7 +37,8 @@ class API(BaseHTTPRequestHandler):
             self.server.started.set()
             self.server.release.wait(timeout=5)
             return
-        response = self.server.response
+        route = getattr(self.server, "route", None)
+        response = route(self.path, data) if route else self.server.response
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -86,11 +87,120 @@ class AgentGuide(unittest.TestCase):
             self.assertIn(keyword, local)
         discovery = text.split("## Check hosted job support", 1)[1].split("\n## ", 1)[0]
         self.assertIn("STOP before collecting data, uploading or quoting", discovery)
-        self.assertIn("always STOP regardless of the response", discovery)
+        self.assertIn("Existing managed capabilities", discovery)
         for keyword in ("managed.available", "managed.spot", "managed.on_demand", "nan gpu jobs capabilities --json", "managed.kinds", "isolation_unavailable",
-                        "python.available", "docker.available", "Do not upload", "STOP"):
+                        "python.available", "docker.available", "Do not upload", "STOP", "0.2.16", 'reason` equal to `""'):
             self.assertIn(keyword, discovery)
+        self.assertNotIn("always STOP regardless of the response", discovery)
+        self.assertNotIn("has no hosted launch command", discovery)
 
+    def test_isolated_jobs_contract(self):
+        guide = SKILL.read_text()
+        front = guide.split("---", 2)[1]
+        self.assertIn("isolated", front.lower())
+        for obsolete in (
+            "Hosted Python execution and custom Docker images are unavailable",
+            "This CLI has no hosted launch command for either",
+            "For arbitrary Python or a custom image, always STOP regardless of the response",
+            "If asked for arbitrary code, containers or SSH, explain the limitation",
+            "Jobs support fixed operations only.",
+        ):
+            self.assertNotIn(obsolete, guide)
+        access = guide.split("## Establish access", 1)[1].split("## ", 1)[0]
+        self.assertIn("0.2.16", access)
+        section = guide.split("## Run an isolated GPU job", 1)[1].split("\n## ", 1)[0].lower()
+        for phrase in (
+            "cli-only", "live cli entitlement and session", "browser sessions and dedicated api keys",
+            "0.2.16", "available: true", '`reason` equal to `""`', "existing managed capabilities",
+            "one external on-demand", "one gpu", "no ssh", "no network",
+            "hardware availability varies", "do not name the underlying infrastructure provider",
+            "cheapest checked", "on-demand vm",
+            "45 minutes", "separate 5 minute service allowance", "5 minutes", "120 seconds",
+            "startup", "billed even for failures", "unused credit", "confirmed release",
+            "70 seconds", "program itself runs for at most 70 seconds",
+            "timeout_seconds", "program's stdout is saved as the result", "1 mib",
+            "256 kib", "utf-8", "2 mib", "no physical erasure guarantee", "vm destruction",
+            "no-store", "decoded bundle bytes", "nan monitoring", "non-sensitive",
+            "no automatic charge retries", "never retry a purchase",
+            "torch with cuda", "output_bytes` 28", "hashlib",
+            "--max-micros", "approved_max_micros", "quote_id", "hourly_micros",
+            "max_micros", "expires_at", "0,342000 eur", "rejected",
+            "fresh quote", "fresh approval", "without reserving", "before that upload",
+            "explicit human approval", "explicit confirmation", "explicit user approval",
+            "check-image", "app-v1", "linux/amd64", "registry links", "dockerfile",
+            "queued", "provisioning", "ready", "stopping", "stopped", "failed",
+            "pending", "confirms release", "failure_code", "cost_micros", "output_ready",
+            "output_bytes", "output_b64", "sha256", "never renders", "new file",
+            "untrusted", "newest 50", "nonempty `reason`",
+            "nan gpu jobs capabilities --json", "nan gpu jobs prepare-python",
+            "nan gpu jobs isolated quote --python", "nan gpu jobs isolated start",
+            "nan gpu jobs isolated list", "nan gpu jobs isolated get",
+            "nan gpu jobs isolated stop", "nan gpu jobs isolated output", "--out new_file",
+            "replay", "exact quote id", "exact accepted quote id", "same approved", "start_outcome_unknown",
+            "existing managed capabilities are unaffected",
+        ):
+            self.assertIn(phrase, section)
+        for obsolete in ("gvisor", "encrypted", "24h", "five-rental",
+                         "one isolated rental per account", "no automatic replay",
+                         "reserved service window"):
+            self.assertNotIn(obsolete, section)
+        for provider in ("AWS", "Amazon", "Google Cloud", "GCP", "Azure", "RunPod",
+                         "Lambda Labs", "Vast.ai", "CoreWeave", "Hetzner", "Oracle Cloud"):
+            self.assertNotIn(provider, guide)
+
+    def test_isolated_fenced_commands_are_guarded(self):
+        guide = SKILL.read_text()
+        section = guide.split("## Run an isolated GPU job", 1)[1].split("\n## ", 1)[0]
+        blocks = section.split("```bash\n")[1:]
+        commands = [shlex.split(line.strip())
+                    for block in blocks
+                    for line in block.split("```", 1)[0].splitlines()
+                    if line.strip() and not line.strip().startswith("#")]
+        starts = [c for c in commands
+                  if c[:5] == ["nan", "gpu", "jobs", "isolated", "start"]]
+        self.assertEqual(len(starts), 1)
+        start = starts[0]
+        cap = start[start.index("--max-micros") + 1]
+        self.assertEqual(cap, "APPROVED_MAX_MICROS")
+        self.assertNotRegex(" ".join(start), r"--max-micros\s+\d+")
+        for command in commands:
+            if command[:5] == ["nan", "gpu", "jobs", "isolated", "stop"]:
+                self.assertEqual(len([c for c in commands if c[:5] == command[:5]]), 1)
+        def step(command):
+            if command[:4] == ["nan", "gpu", "jobs", "isolated"]:
+                return command[4]
+            return command[3]
+
+        self.assertEqual([step(c) for c in commands],
+                         ["capabilities", "prepare-python", "quote", "start",
+                          "get", "output", "get", "stop", "get"])
+        self.assertEqual(len(blocks), 2)
+        self.assertNotIn("isolated stop", blocks[0].split("```", 1)[0])
+        self.assertIn("cost_micros", blocks[0].split("```", 1)[0])
+        self.assertIn("isolated stop", blocks[1])
+
+    def test_isolated_blocked_runtime_guidance(self):
+        section = SKILL.read_text().split("## Run an isolated GPU job", 1)[1].split("\n## ", 1)[0].lower()
+        self.assertNotIn("otherwise stop before uploading", section)
+        self.assertIn("on any missing value, old version or ambiguity, stop before uploading", section)
+        self.assertIn("a false runtime reports the legacy `isolation_unavailable`", section)
+        self.assertIn("does not authorize uploading source, an image, a bundle or supporting data or requesting a rental", section)
+        self.assertIn("a nonempty `reason` with `available: true`", section)
+        self.assertIn("stop", section)
+
+    def test_sample_output_expectation(self):
+        guide = SKILL.read_text()
+        self.assertIn('torch.tensor([[1, 2], [3, 4]], dtype=torch.float32, device="cuda")', guide)
+        self.assertIn("print((a @ a).cpu().tolist())", guide)
+        a = [[1., 2.], [3., 4.]]
+        matrix = [[sum(x*y for x,y in zip(row,col)) for col in zip(*a)] for row in a]
+        sample = (str(matrix) + "\n").encode()
+        self.assertIn(f"`{matrix}` with a trailing newline", guide)
+        self.assertIn("against the CLI receipt", guide)
+        digest = hashlib.sha256(sample).hexdigest()
+        self.assertIn(f"`output_bytes` {len(sample)}", guide)
+        self.assertIn(f"`sha256` `{digest}`", guide)
+        self.assertIn("hashlib", guide)
     def test_agent_contract(self):
         guide = SKILL.read_text()
         for term in ("stderr", "launch_outcome_unknown", "key_outcome_unknown",
@@ -382,10 +492,128 @@ class Examples(unittest.TestCase):
             self.assertEqual(body["job"].get("adapter", False), kind == "abliterate")
         self.assertEqual(len(self.server.calls) - before, 3)
 
+    def test_isolated_examples(self):
+        guide = SKILL.read_text()
+        section = guide.split("## Run an isolated GPU job", 1)[1].split("\n## ", 1)[0]
+        script = section.split("```python\n", 1)[1].split("```", 1)[0]
+        self.assertIn("torch", script)
+        self.assertIn("print", script)
+        self.assertIn("cuda", script)
+        (self.home / "main.py").write_text(script)
+        commands = [shlex.split(line.strip())
+                    for line in section.split("```bash\n", 1)[1].split("```", 1)[0].splitlines()
+                    if line.strip() and not line.strip().startswith("#")]
+        self.assertTrue(commands)
+        private_dir = tempfile.TemporaryDirectory(prefix="private isolated ")
+        self.addCleanup(private_dir.cleanup)
+        private = Path(private_dir.name)
+        result = b"UNTRUSTED_RESULT_MARKER\x00\xff"
+        result_hash = hashlib.sha256(result).hexdigest()
+        state = {"sha": None, "starts": [], "ready_polls": 0, "stop_polls": 0,
+                 "stopping": False}
+
+        def job(status="ready", output_ready=True):
+            return {"id": ID, "quote_id": ID, "runtime": "python", "sha256": state["sha"],
+                    "status": status, "failure_code": "", "cost_micros": 124000,
+                    "max_micros": 342000, "output_ready": output_ready}
+
+        def route(path, data):
+            if path == "/api/gpu/jobs/capabilities":
+                return {"version": 1,
+                        "managed": {"available": True,
+                                    "kinds": ["train", "finetune", "simulation", "abliterate", "quantize", "tensor"],
+                                    "spot": True, "on_demand": True},
+                        "python": {"available": True, "reason": ""},
+                        "docker": {"available": False, "reason": "isolation_unavailable"}}
+            if path == "/api/gpu/jobs/isolated/quote":
+                body = json.loads(data)
+                self.assertEqual(set(body), {"runtime", "bundle_b64", "sha256"})
+                self.assertEqual(body["runtime"], "python")
+                raw = base64.b64decode(body["bundle_b64"], validate=True)
+                self.assertEqual(body["bundle_b64"], base64.b64encode(raw).decode())
+                digest = hashlib.sha256(raw).hexdigest()
+                self.assertEqual(body["sha256"], digest)
+                self.assertEqual(json.loads(raw)["source"], script)
+                state["sha"] = digest
+                return {"quote_id": ID, "runtime": "python", "sha256": digest, "gpu": "L4",
+                        "region": "Europe", "hourly_micros": 450000, "max_micros": 342000,
+                        "expires_at": "2026-12-01T10:00:00Z", "timeout_seconds": 70}
+            if path == "/api/gpu/jobs/isolated/start":
+                body = json.loads(data)
+                self.assertEqual(body, {"quote_id": ID, "max_micros": 342000})
+                state["starts"].append(body)
+                return job("provisioning", output_ready=False)
+            if path == "/api/gpu/jobs/isolated":
+                return {"jobs": [job()]}
+            if path == f"/api/gpu/jobs/isolated/{ID}":
+                if state["stopping"]:
+                    state["stop_polls"] += 1
+                    status = "stopping" if state["stop_polls"] == 1 else "stopped"
+                    return job(status)
+                state["ready_polls"] += 1
+                return job("ready", output_ready=state["ready_polls"] > 1)
+            if path == f"/api/gpu/jobs/isolated/{ID}/output":
+                return {"output_b64": base64.b64encode(result).decode(), "sha256": result_hash}
+            raise AssertionError(f"unexpected isolated path {path}")
+
+        self.server.route = route
+        new_file = self.home / "saved-result.bin"
+        replacements = {"QUOTE_ID": ID, "JOB_ID": ID, "NEW_FILE": str(new_file),
+                        "PRIVATE_DIR": str(private), "APPROVED_MAX_MICROS": "342000"}
+        output_payload = None
+        for command in commands:
+            with self.subTest(command=command):
+                argv = []
+                for word in command:
+                    for placeholder, value in replacements.items():
+                        word = word.replace(placeholder, value)
+                    argv.append(word)
+                is_get = command[:5] == ["nan", "gpu", "jobs", "isolated", "get"]
+                for _ in range(5 if is_get else 1):
+                    outcome = self.invoke(argv)
+                    self.assertEqual(outcome.returncode, 0, outcome.stderr)
+                    payload = json.loads(outcome.stdout)
+                    self.assertNotIn("UNTRUSTED_RESULT_MARKER", outcome.stdout + outcome.stderr)
+                    self.assertNotIn(str(new_file), outcome.stdout + outcome.stderr)
+                    if command[:5] == ["nan", "gpu", "jobs", "isolated", "output"]:
+                        output_payload = payload
+                        state["stopping"] = True
+                    if not is_get:
+                        break
+                    done = (payload["status"] in ("stopped", "failed") if output_payload is not None
+                            else payload["output_ready"] or payload["status"] == "failed")
+                    if done:
+                        break
+        self.assertEqual(payload["status"], "stopped")
+        self.assertEqual(len(state["starts"]), 1)
+        self.assertEqual(state["ready_polls"], 2)
+        self.assertEqual(state["stop_polls"], 2)
+        self.assertEqual(new_file.read_bytes(), result)
+        self.assertEqual(output_payload, {"id": ID, "output_bytes": len(result), "sha256": result_hash})
+        paths = [path for path, _ in self.server.calls]
+        self.assertEqual(paths, [
+            "/api/gpu/jobs/capabilities",
+            "/api/gpu/jobs/isolated/quote",
+            "/api/gpu/jobs/isolated/start",
+            f"/api/gpu/jobs/isolated/{ID}",
+            f"/api/gpu/jobs/isolated/{ID}",
+            f"/api/gpu/jobs/isolated/{ID}/output",
+            f"/api/gpu/jobs/isolated/{ID}",
+            f"/api/gpu/jobs/isolated/{ID}",
+        ])
+
     def test_examples(self):
-        # The fenced examples are independent, non-billable previews only.
-        examples = [shlex.split(line) for block in SKILL.read_text().split("```bash\n")[1:]
-                    for line in block.split("```")[0].splitlines() if line.strip()]
+        # Fenced non-isolated examples are independent, non-billable quote previews only.
+        guide = SKILL.read_text()
+        before, rest = guide.split("## Run an isolated GPU job", 1)
+        after = rest.split("\n## ", 1)[1]
+        lines = [line.strip() for block in (before + after).split("```bash\n")[1:]
+                 for line in block.split("```")[0].splitlines()
+                 if line.strip() and not line.strip().startswith("#")]
+        examples = [shlex.split(line) for line in lines]
+        for example in examples:
+            self.assertTrue(example[:3] == ["nan", "gpu", "quote"] or
+                            example[:4] == ["nan", "gpu", "jobs", "quote"], example)
         self.assertTrue(examples)
         kinds = set()
         exports = set()
