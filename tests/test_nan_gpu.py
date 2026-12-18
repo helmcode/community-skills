@@ -75,6 +75,22 @@ class AgentGuide(unittest.TestCase):
                         "job_model_too_large", "text only", "128 GiB", "64 GiB"):
             self.assertIn(keyword, guide)
 
+    def test_account_capabilities_do_not_authorize_custom_execution(self):
+        text = SKILL.read_text()
+        local = text.split("## Inspect an image offline", 1)[1].split("\n## ", 1)[0]
+        self.assertNotIn("nan auth", local)
+        self.assertIn("across all layers", local)
+        self.assertIn("Skip this section for offline Python preparation, `check-image` and `check-tensor`", text)
+        for keyword in ("0.2.14", "app-v1", "--digest", "linux/amd64", "local_only",
+                        "hosted_execution", "64 MiB", "/app/job", "CUDA", "USTAR"):
+            self.assertIn(keyword, local)
+        discovery = text.split("## Check hosted job support", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("STOP before collecting data, uploading or quoting", discovery)
+        self.assertIn("always STOP regardless of the response", discovery)
+        for keyword in ("managed.available", "managed.spot", "managed.on_demand", "nan gpu jobs capabilities --json", "managed.kinds", "isolation_unavailable",
+                        "python.available", "docker.available", "Do not upload", "STOP"):
+            self.assertIn(keyword, discovery)
+
     def test_agent_contract(self):
         guide = SKILL.read_text()
         for term in ("stderr", "launch_outcome_unknown", "key_outcome_unknown",
@@ -178,7 +194,8 @@ class Examples(unittest.TestCase):
     def test_tensor_preview_from_guide(self):
         guide = SKILL.read_text()
         section = guide.split("## Managed tensor calculations", 1)[1].split("\n## ", 1)[0]
-        for word in ("0.2.13", "Python 3.10", "numeric values", "float32", "--spot",
+        self.assertLess(section.index("nan gpu jobs capabilities --json"), section.index("1. Check locally"))
+        for word in ("0.2.14", "Python 3.10", "numeric values", "float32", "--spot",
                      "--max-eur", "report.json", "job_state", "4,096", "arbitrary",
                      "billing_ended_at", "nonfinite_output", "decimal point", "0.35"):
             self.assertIn(word, section)
