@@ -143,6 +143,30 @@ class AgentGuide(unittest.TestCase):
         self.assertIn("step 57", guide)
         self.assertIn("upload_bytes", guide)
 
+    def test_funding_cutoff_contract(self):
+        guide = SKILL.read_text()
+        section = guide.split("## Funding cutoff", 1)[1].split("\n## ", 1)[0]
+        for phrase in (
+            "spendable balance", "credit is already held", "existing funded window continues",
+            "renews in 15-minute windows", "pauses at the funded deadline",
+            "refund", "payment dispute", "negative", "account-wide", "timed endpoints",
+            "jobs", "pending Spot replacement", "no automatic recovery", "new quote",
+            "verified settlement", "fresh approval", "do not retry automatically",
+        ):
+            self.assertIn(phrase, section)
+        self.assertNotIn("nan gpu launch", section)
+        self.assertIn("available_micros", section)
+
+    def test_baseline_evaluation_stop_reasons(self):
+        guide = SKILL.read_text()
+        section = guide.split("## Monitor paired evaluation and transfers", 1)[1].split("\n## ", 1)[0]
+        for phrase in (
+            "baseline_insufficient_refusals", "baseline_truncated",
+            "too few original replies", "hit the generation limit", "separate stop reasons", "no artifact", "no quality claim",
+            "no blind paid retries",
+        ):
+            self.assertIn(phrase, section)
+
     def test_simulation_and_portal_scope(self):
         guide = SKILL.read_text()
         simulation = next(line for line in guide.splitlines() if line.startswith("| `simulation`"))
