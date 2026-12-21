@@ -3,13 +3,17 @@
 NAN_CLI_BINARY=/path/to/nan python3 tests/test_nan_gpu.py
 """
 import base64
+import gzip
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import shlex
 import signal
+import struct
 import subprocess
+import tarfile
 import tempfile
 import threading
 import unittest
@@ -17,6 +21,61 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 SKILL = Path(__file__).resolve().parents[1] / "skills/nan-gpu/SKILL.md"
 ID = "7c20d5b9-4add-4716-834b-eaab7f39a908"
+
+
+JOB = b"#!/bin/sh\ntouch executed\n"
+
+
+def digest(data):
+    return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+def docker_fixture(root):
+    """Write a minimal valid app-v1 Docker schema 2 layout and return its manifest digest."""
+    def save(raw, media):
+        key = digest(raw)
+        path = root / "blobs" / "sha256" / key[7:]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(raw)
+        return {"mediaType": media, "size": len(raw), "digest": key}
+
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+        info = tarfile.TarInfo("app/job")
+        info.mode = 0o755
+        info.size = len(JOB)
+        tar.addfile(info, io.BytesIO(JOB))
+    layer = out.getvalue()
+    layer_desc = save(gzip.compress(layer, mtime=0),
+                      "application/vnd.docker.image.rootfs.diff.tar.gzip")
+    config = {
+        "os": "linux",
+        "architecture": "amd64",
+        "config": {"Entrypoint": ["/app/job"]},
+        "rootfs": {"type": "layers", "diff_ids": [digest(layer)]},
+    }
+    config_desc = save(json.dumps(config).encode(),
+                       "application/vnd.docker.container.image.v1+json")
+    manifest = {
+        "schemaVersion": 2,
+        "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
+        "config": config_desc,
+        "layers": [layer_desc],
+    }
+    metadata = json.dumps(manifest).encode()
+    return save(metadata, "")["digest"]
+
+
+def expected_packet(manifest):
+    """Build the exact app-v1 packet the CLI should upload for the fixture."""
+    packet = bytearray(b"nan-app-v1\x00")
+    packet.extend(bytes.fromhex(manifest.removeprefix("sha256:")))
+    packet.extend(struct.pack(">H", 1))
+    name = b"app/job"
+    packet.extend(struct.pack(">HI", len(name), len(JOB)))
+    packet.extend(name)
+    packet.extend(JOB)
+    return bytes(packet)
 
 
 class API(BaseHTTPRequestHandler):
@@ -93,6 +152,23 @@ class AgentGuide(unittest.TestCase):
             self.assertIn(keyword, discovery)
         self.assertNotIn("always STOP regardless of the response", discovery)
         self.assertNotIn("has no hosted launch command", discovery)
+
+    def test_tutorials_and_account_limits(self):
+        guide = SKILL.read_text()
+        for path in ("dedicated-gpu", "dedicated-gpu-training", "dedicated-gpu-quantization",
+                     "dedicated-gpu-abliteration", "dedicated-gpu-simulation", "cli#nan-gpu",
+                     "cli-gpu#run-an-isolated-python-or-docker-job", "api#tag/dedicated-gpu"):
+            self.assertIn(f"(https://nan.builders/docs/{path})", guide)
+        for term in ("10 active dedicated keys", "24 datasets", "result upload",
+                     "Release GPU", "msd_ci95", "verified_kl", "quantized_matrices"):
+            self.assertIn(term, guide)
+
+    def test_isolated_release_recovery_and_docker(self):
+        section = SKILL.read_text().split("## Run an isolated GPU job", 1)[1].split("\n## ", 1)[0]
+        for term in ("five shared slots", "no Spot", "24 hours", "0600", "absence cannot prove",
+                     "still uncertain", "manifest digest", "packed bundle", "runtime", "docker.available",
+                     "isolated quote --image DIRECTORY --digest sha256:HEX --json"):
+            self.assertIn(term, section)
 
     def test_isolated_jobs_contract(self):
         guide = SKILL.read_text()
@@ -297,7 +373,7 @@ class AgentGuide(unittest.TestCase):
 
 
 @unittest.skipUnless(os.environ.get("NAN_CLI_BINARY"), "requires a local nan binary")
-class Examples(unittest.TestCase):
+class CLIHarness(unittest.TestCase):
     def setUp(self):
         self.binary = str(Path(os.environ["NAN_CLI_BINARY"]).resolve(strict=True))
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -325,6 +401,93 @@ class Examples(unittest.TestCase):
             capture_output=True, text=True, check=False, env=self.environment(),
         )
 
+
+class DockerImage(CLIHarness):
+    def setUp(self):
+        super().setUp()
+        self.image = self.home / "private-image"
+        self.manifest = docker_fixture(self.image)
+
+    def environment(self):
+        return {**super().environment(), "PATH": os.environ["PATH"]}
+
+    def assert_not_executed(self):
+        self.assertFalse((self.home / "executed").exists())
+        self.assertFalse((self.image / "executed").exists())
+
+    def test_offline_check_image(self):
+        (self.home / ".config/nan/session.json").unlink()
+        result = self.invoke(["nan", "gpu", "jobs", "check-image", str(self.image),
+                              "--digest", self.manifest, "--json"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {
+            "local_only": True,
+            "digest": self.manifest,
+            "profile": "app-v1",
+            "platform": "linux/amd64",
+            "hosted_execution": False,
+            "capabilities_checked": False,
+        })
+        self.assertEqual(self.server.calls, [])
+        self.assert_not_executed()
+
+    def test_hosted_quote_image(self):
+        packet = expected_packet(self.manifest)
+        digest_hex = hashlib.sha256(packet).hexdigest()
+        response = {
+            "quote_id": ID,
+            "runtime": "docker",
+            "sha256": digest_hex,
+            "gpu": "L4",
+            "region": "Europe",
+            "hourly_micros": 450000,
+            "max_micros": 342000,
+            "expires_at": "2099-12-01T10:00:00Z",
+            "timeout_seconds": 70,
+        }
+
+        def route(path, _data):
+            if path != "/api/gpu/jobs/isolated/quote":
+                raise AssertionError(f"unexpected request {path}")
+            return response
+
+        self.server.route = route
+        result = self.invoke(["nan", "gpu", "jobs", "isolated", "quote",
+                              "--image", str(self.image), "--digest", self.manifest, "--json"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), response)
+        self.assertNotIn(str(self.image), result.stdout + result.stderr)
+        self.assertEqual(len(self.server.calls), 1)
+        path, raw = self.server.calls[0]
+        self.assertEqual(path, "/api/gpu/jobs/isolated/quote")
+        body = json.loads(raw)
+        self.assertEqual(set(body), {"runtime", "bundle_b64", "sha256"})
+        self.assertEqual(body["runtime"], "docker")
+        self.assertEqual(body["sha256"], digest_hex)
+        bundle = base64.b64decode(body["bundle_b64"], validate=True)
+        self.assertEqual(base64.b64encode(bundle).decode(), body["bundle_b64"])
+        self.assertEqual(bundle, packet)
+        self.assert_not_executed()
+
+    def test_mismatched_digest_never_reaches_network(self):
+        wrong = "sha256:" + "0" * 64
+        self.assertNotEqual(wrong, self.manifest)
+        for argv in (
+            ["nan", "gpu", "jobs", "check-image", str(self.image), "--digest", wrong, "--json"],
+            ["nan", "gpu", "jobs", "isolated", "quote", "--image", str(self.image),
+             "--digest", wrong, "--json"],
+        ):
+            with self.subTest(argv=argv):
+                result = self.invoke(argv)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(json.loads(result.stderr)["error"], "invalid_image")
+                self.assertNotIn(str(self.image), result.stderr)
+        self.assertEqual(self.server.calls, [])
+        self.assert_not_executed()
+
+
+class Examples(CLIHarness):
     def test_tensor_preview_from_guide(self):
         guide = SKILL.read_text()
         section = guide.split("## Managed tensor calculations", 1)[1].split("\n## ", 1)[0]
