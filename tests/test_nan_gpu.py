@@ -107,6 +107,22 @@ class API(BaseHTTPRequestHandler):
 
 
 class AgentGuide(unittest.TestCase):
+    def test_checkpoint_and_dataset_consent(self):
+        guide = SKILL.read_text()
+        recovery = guide.split("## Resume an interrupted job")[1]
+        for field in ("checkpoint_step", "checkpoint_at", "checkpoint_lag_steps",
+                      "checkpoint_status", "checkpoint_expires_at", "restored_step",
+                      "optimizer_restored", "restored_fingerprint", "replayed_steps",
+                      "cumulative_cost_micros", "checkpoint_too_old",
+                      "checkpoint_already_resumed", "--allow-stale-checkpoint",
+                      "--min-checkpoint-step 1017"):
+            self.assertIn(field, recovery)
+        for field in ("--send-messages", "--max-failures", "--key-file",
+                      "--include-answers", "--use-hf-token", "HF_TOKEN",
+                      "nan gpu jobs import-hf", "nan gpu compare", "by_task"):
+            self.assertIn(field, guide)
+
+
     def test_select_an_engine_before_access(self):
         guide = SKILL.read_text()
         intro = guide.split("## Inspect an image offline")[0]
@@ -834,6 +850,12 @@ class Examples(CLIHarness):
             with self.subTest(example=example):
                 self.server.response = {"currency": "eur", "quotes": [
                     {"id": ID, "max_cost_micros": 751001, "recovery": "none"}]}
+                if "--resume-from" in example:
+                    self.server.response["quotes"][0]["job"] = {
+                        "kind": "finetune", "resume_from": ID,
+                        "resume_step": 1017, "resume_file": ID,
+                        "resume_fingerprint": "ab" * 32,
+                    }
                 argv = [ID if word in ("DATA_ID", "JOB_ID") else word for word in example]
                 self.server.calls.clear()
                 result = self.invoke(argv)
@@ -847,6 +869,8 @@ class Examples(CLIHarness):
                 self.assertEqual(body["billing_mode"], "allocation")
                 job = body.get("job", {})
                 if job.get("resume_from"):
+                    self.assertEqual(body["min_checkpoint_step"], 1017)
+                    self.assertNotIn("allow_stale_checkpoint", body)
                     self.assertEqual(job, {"kind": job["kind"], "resume_from": ID})
                     self.assertNotIn("model", body)
                     kinds.add("resume")

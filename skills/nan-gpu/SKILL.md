@@ -1,6 +1,6 @@
 ---
 name: nan-gpu
-description: Use the NaN community CLI to choose an inference engine for a Hugging Face model, compare GGUF variants, check supported job types, inspect OCI or Docker images, prepare Python bundles offline, run isolated custom Python or Docker GPU jobs, or price, launch and monitor dedicated GPU inference endpoints or managed GPU jobs, including managed PyTorch tensor calculations, training, LoRA fine-tuning, simulation, quantization, abliteration, checkpoint recovery and artifact downloads. Use for nan.builders Dedicated GPU requests. Shared inference and Helmcode enterprise use separate services.
+description: Use the NaN community CLI to choose an inference engine for a Hugging Face model, compare GGUF variants, check supported job types, inspect OCI or Docker images, prepare Python bundles offline, run isolated custom Python or Docker GPU jobs, or price, launch and monitor dedicated GPU inference endpoints or managed GPU jobs, including local endpoint comparisons, Hugging Face dataset imports, managed PyTorch tensor calculations, training, LoRA fine-tuning, simulation, quantization, abliteration, checkpoint recovery and artifact downloads. Use for nan.builders Dedicated GPU requests. Shared inference and Helmcode enterprise use separate services.
 ---
 
 # NaN Dedicated GPU
@@ -200,6 +200,12 @@ Confirm authorization to share the file with a rented GPU before upload. For sen
 
 Before requesting launch approval, explain that the worker checks training token counts and paired prompt uniqueness and length after staging. A failed check can still incur startup charges. Use `nan gpu jobs upload FILE --json` and take `id` as DATA_ID.
 
+### Import a Hugging Face dataset
+
+For CLI 0.2.21+, validate one JSONL file with `nan gpu jobs import-hf OWNER/DATASET --revision COMMIT_SHA --file data/train.jsonl --json`. Use a full 40-character commit SHA. This reads up to 8 MiB from the Hub into local memory without running repository code. For a private or gated dataset, the user must already have access. Use `--use-hf-token` only with a locally configured read token in `HF_TOKEN`. Never inspect it or paste it into a command.
+
+Check `valid`, `uploaded`, row count, revision and SHA-256. A preview should return `uploaded: false`. Use the training or paired format required by the job. Confirm permission to share the contents with NaN and rented hardware before repeating the same command with `--upload`. Use the returned `id` as DATA_ID. Uploading does not rent hardware. Keep model access and dataset access separate.
+
 ## Compare quotes without spending
 
 Pick only the relevant example. The two-step Qwen4 example checks eligibility for a small trial. Replace the illustrative model and IDs with the requested inputs. Use `--minutes` from 5 to 120. Add `--region` for placement constraints. To compare Spot and on-demand, request two quotes with identical inputs, adding `--spot` only to the interruptible one. Report missing capacity without silently changing constraints.
@@ -301,6 +307,20 @@ Report an interrupted transfer as uncertain. Keep the repository private through
 
 Use `nan gpu jobs show JOB_ID --json`. A `job_state` of `failed` or `stopped` can still mean the GPU is being released. Wait until the rental’s `status` is `failed` or `stopped` and confirm `has_checkpoint` is true. Only training, fine-tuning and simulation support resume. The quote and launch check that the checkpoint and any dataset have over three hours left. The job’s `expires_at` is the rental deadline. Check whether a stated budget includes the previous charge. A checkpoint restores saved progress with the same settings. In-memory work since the save can be lost. Re-quote with the original kind and the prior job ID, omitting the model, dataset and settings. Obtain fresh approval before the new paid launch.
 
+Use CLI 0.2.21+. Report `step`, `checkpoint_step`, `checkpoint_at`, `checkpoint_lag_steps`, `checkpoint_status` and `checkpoint_expires_at` separately. Report missing evidence as unknown. A stop cannot force a new save. Warn when saves are retrying or failing and offer to keep running or stop. Explain the cost of each option. For a computed step of 1025 and a confirmed save at 1017, up to eight reported steps may repeat. Replace 1017 below with the minimum the user accepts.
+
 ```bash
-nan gpu jobs quote finetune --resume-from JOB_ID --minutes 30 --json
+nan gpu jobs quote finetune --resume-from JOB_ID --min-checkpoint-step 1017 --minutes 30 --json
 ```
+
+Check `job.resume_file`, `job.resume_step` and `job.resume_fingerprint` against the plan. On `checkpoint_too_old`, stop. Never add `--allow-stale-checkpoint` automatically. Only use it after explicit acceptance of a stale or unknown recovery point. It cannot override the minimum. If the step is unknown and a minimum is required, do not rent. For `checkpoint_already_resumed` reconcile with `nan gpu jobs ls --json` before taking any action.
+
+Verify `restored_step` and `restored_fingerprint` on the child, then review `restored_examples`, `optimizer_restored` (false for simulation) and `replayed_steps`. Report `cumulative_cost_micros` in EUR across the chain, including the current run. Never infer the restored step or financial loss from the first observed progress sample.
+
+## Compare two existing dedicated endpoints
+
+With CLI 0.2.21+, confirm both endpoint UUIDs belong to the same account, are ready and have the expected base and variant. Use an existing global dedicated key in a private local file. Never read or echo the key. Confirm permission to transmit both copies of the messages before using `--send-messages`. Never launch a new rental as part of this comparison without approval.
+
+Use one JSONL object per case with a non-sensitive unique `id`, text `messages` and optional `task`. Keep scoring rules local in `exact`, `fields`, `citations` or `exclude`. Keep reference answers out of messages. Run `nan gpu compare --base BASE_UUID --variant VARIANT_UUID --key-file KEY_PATH --input cases.jsonl --send-messages --max-failures 3 --max-duration 30m --out NEW_PRIVATE.jsonl --json`. Use a fresh private destination. Only add `--include-answers` with explicit permission to retain final outputs.
+
+Inspect `status` and `stop_reason` even on exit zero. Report valid pairs, wins, regressions and `by_task` results. Separate skipped cases, HTTP failures, empty outputs and truncation from wrong answers. Treat missing effective versions, adapter identity and costs as unknown. A successful answer alone cannot prove which adapter ran. Ending the comparison leaves the rentals running.
