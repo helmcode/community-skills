@@ -107,6 +107,13 @@ class API(BaseHTTPRequestHandler):
 
 
 class AgentGuide(unittest.TestCase):
+    def test_inference_selection(self):
+        guide = SKILL.read_text()
+        for term in (":Q4_K_M", "--engine llama_cpp", "--engine transformers",
+                     "suggested_base_model", "validation_status", "requires_consent",
+                     "quantization_unavailable", "--quantization Q4_K_M"):
+            self.assertIn(term, guide)
+
     def test_local_preparation_precedes_access(self):
         guide = SKILL.read_text()
         local = guide.split("## Establish access", 1)[0]
