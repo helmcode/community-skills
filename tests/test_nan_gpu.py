@@ -107,6 +107,17 @@ class API(BaseHTTPRequestHandler):
 
 
 class AgentGuide(unittest.TestCase):
+    def test_select_an_engine_before_access(self):
+        guide = SKILL.read_text()
+        intro = guide.split("## Inspect an image offline")[0]
+        self.assertIn("nan gpu engines --json", intro)
+        for term in ("#inference-engines", "0.2.20", "GGUF", "vLLM", "llama.cpp",
+                     "Transformers", "LoRA", "supports_images", "remote_code",
+                     "Never enable `trust_remote_code`", "public", "private", "no login",
+                     "remote_code: false", "schema_version", "GGUF with LoRA"):
+            self.assertIn(term, intro)
+        self.assertIn("nan gpu engines", (SKILL.parents[2] / "README.md").read_text())
+
     def test_inference_selection(self):
         guide = SKILL.read_text()
         for term in (":Q4_K_M", "--engine llama_cpp", "--engine transformers",
@@ -407,6 +418,37 @@ class CLIHarness(unittest.TestCase):
             [self.binary, *argv[1:]], cwd=self.home, timeout=5,
             capture_output=True, text=True, check=False, env=self.environment(),
         )
+
+
+class EngineGuide(CLIHarness):
+    def environment(self):
+        blocked = "http://127.0.0.1:1"
+        return {**super().environment(), "HTTP_PROXY": blocked, "HTTPS_PROXY": blocked}
+
+    def test_compare_engines_without_credentials_or_network(self):
+        (self.home / ".config/nan/session.json").unlink()
+        result = self.invoke(["nan", "gpu", "engines", "--json"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.server.calls, [])
+        guide = json.loads(result.stdout)
+        self.assertEqual(guide["schema_version"], 1)
+        self.assertEqual(guide["default"], "auto")
+        self.assertIs(guide["remote_code"], False)
+        engines = {entry["id"]: entry for entry in guide["engines"]}
+        self.assertEqual(engines["auto"]["kind"], "policy")
+        self.assertEqual(engines["vllm"]["images"], "conditional")
+        self.assertEqual(engines["vllm"]["lora"], "conditional")
+        for name in ("llama_cpp", "transformers"):
+            with self.subTest(engine=name):
+                self.assertEqual(engines[name]["images"], "unsupported")
+                self.assertEqual(engines[name]["lora"], "unsupported")
+                self.assertEqual(engines[name]["concurrency"], "single")
+        self.assertEqual(engines["transformers"]["max_gpus"], 1)
+        self.assertEqual(engines["vllm"]["kind"], "runtime")
+        self.assertEqual(engines["vllm"]["concurrency"], "configurable")
+        self.assertEqual(engines["llama_cpp"]["max_gpus"], 16)
+        self.assertEqual(guide["docs"], "https://nan.builders/docs/dedicated-gpu#inference-engines")
+        self.assertIn(guide["docs"], SKILL.read_text())
 
 
 class DockerImage(CLIHarness):
