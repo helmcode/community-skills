@@ -107,6 +107,17 @@ class API(BaseHTTPRequestHandler):
 
 
 class AgentGuide(unittest.TestCase):
+    def test_isolated_hub_scripts_and_plan_authorization(self):
+        guide = SKILL.read_text()
+        for term in ("nan gpu jobs prepare-hf", "source_sha256", "review_required",
+                     "bundle_written", "--repo-type", "uploaded: false", "executed: false",
+                     "nan gpu jobs plan enable ROOT_ID", "--max-segments", "--until",
+                     "nan gpu jobs plan show ROOT_ID --json", "spent_micros",
+                     "nan gpu jobs plan cancel ROOT_ID --confirm", "future purchases",
+                     "includes the original rental", "0.2.22"):
+            self.assertIn(term, guide)
+
+
     def test_checkpoint_and_dataset_consent(self):
         guide = SKILL.read_text()
         recovery = guide.split("## Resume an interrupted job")[1]
@@ -434,6 +445,21 @@ class CLIHarness(unittest.TestCase):
             [self.binary, *argv[1:]], cwd=self.home, timeout=5,
             capture_output=True, text=True, check=False, env=self.environment(),
         )
+
+
+class PlanGuide(CLIHarness):
+    def test_preview_help_and_plan_consent(self):
+        result = self.invoke(["nan", "gpu", "jobs", "prepare-hf", "--help"])
+        self.assertEqual(result.returncode, 0)
+        for option in ("--repo-type", "--file", "--revision", "--out", "--use-hf-token"):
+            self.assertIn(option, result.stdout)
+        for action in ("enable", "cancel"):
+            command = next(part for part in SKILL.read_text().split(chr(96))
+                           if part.startswith(f"nan gpu jobs plan {action} ROOT_ID "))
+            argv = shlex.split(command.replace("ROOT_ID", ID).replace("UNTIL_RFC3339", "2099-12-30T12:00:00Z"))
+            argv.remove("--confirm")
+            self.assertNotEqual(self.invoke(argv).returncode, 0)
+        self.assertEqual(self.server.calls, [])
 
 
 class EngineGuide(CLIHarness):
