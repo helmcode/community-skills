@@ -4,7 +4,13 @@ Teach your coding agent how to use NaN tools. [Browse all skills](skills/) or st
 
 ## nan-gpu
 
-Use [nan-gpu](skills/nan-gpu/SKILL.md) with your favorite agent that supports Agent Skills and shell commands to check a model, compare GPU offers and follow a job from launch to download. Start with a simulation quote. It needs no model, dataset or GPU allocation.
+Use [nan-gpu](skills/nan-gpu/SKILL.md) with your favorite agent that supports Agent Skills and shell commands to check a model, compare GPU offers and follow a job from launch to download.
+
+Try an offline comparison with [CLI 0.2.20+](https://nan.builders/docs/cli-install) before signing in. Run `nan gpu engines` or give your agent this prompt.
+
+> Use nan-gpu and `nan gpu engines --json` to decide whether an existing GGUF model can accept a LoRA and image input. Explain the trade-off and suggest an alternative. Stay offline and do not rent a GPU.
+
+The agent should explain that GGUF accepts neither LoRA nor images and suggest checking a compatible Safetensors model with vLLM. See the [engine comparison](https://nan.builders/docs/dedicated-gpu#inference-engines). For an online test, start with a simulation quote. It needs no model, dataset or GPU allocation.
 
 ### 1. Sign in
 
