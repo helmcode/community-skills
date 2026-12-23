@@ -496,6 +496,19 @@ class CLIHarness(unittest.TestCase):
 
 
 class AdapterWorkflow(CLIHarness):
+    def test_comparison_progress(self):
+        skill = SKILL.read_text().split("## Compare on one GPU", 1)[1]
+        help_text = self.invoke(["nan", "gpu", "compare", "--help"]).stdout
+        for flag in ("--progress", "--resume", "--checkpoint", "--diagnostics",
+                     "--task-labels", "--batch-size", "--rental-until"):
+            self.assertIn(flag, help_text)
+            self.assertIn(flag, skill)
+        for term in ("0.2.26", "field_metrics", "strict_rate_bp", "pending_pairs", "restored_pairs",
+                     "allocation_method", "exclusive_rental_equal_share", "512 KiB",
+                     "Never add overlapping batches", "Pauses keep billing",
+                     "rental_deadline", "false_attribution", "omissions"):
+            self.assertIn(term, skill)
+
     def test_pinned_chat_tokenizer(self):
         skill = SKILL.read_text()
         for term in ("0.2.25", "tokenizer-compat/tokenizer.json", "tokenizer_path",
