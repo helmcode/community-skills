@@ -107,6 +107,54 @@ class API(BaseHTTPRequestHandler):
 
 
 class AgentGuide(unittest.TestCase):
+    def test_single_gpu_adapter_workflow(self):
+        guide = SKILL.read_text()
+        self.assertIn("0.2.23+", guide)
+        self.assertIn("single-GPU", guide.split("---", 2)[1])
+        for title, required in {
+            "Prepare assistant-only conversations": (
+                "--revision COMMIT_SHA", "--format chatml", "--validation", "llama3", "gemma",
+                "tokenizer.json", "python3 -I", "--use-hf-token", "10,000", "16 validation",
+                "32 to 2,048", "8 MiB", "64 KiB", "assistant_spans", "supervised_tokens",
+                "tokenizer_revision", "written: false", "before uploading", "held-out", "end-of-turn"),
+            "Serve a managed LoRA": (
+                "--lora-job JOB_ID", "--engine vllm", "finetune", "restricted",
+                "lora.revision", "original base", "expired", "lora_mismatch"),
+            "Compare on one GPU": (
+                "--paired ENDPOINT_UUID", "prefix caching", "single-GPU", "--send-messages",
+                "permission", "private", "dedicated/ENDPOINT_UUID:base", "comparison_id",
+                "rental_id", "base_revision", "adapter_revision", "execution_id",
+                "comparison_evidence_mismatch", "leaves the rental running", "request_rejected", "response_unreadable"),
+            "Reconcile a paired rental": (
+                "comparison-cost --summary", "pending", "shared", "settled", "requests",
+                "rental_requests", "complete", "startup", "release", "numerator_micros",
+                "denominator", "average_per_valid", "average_per_100_valid", "average_per_pair"),
+        }.items():
+            section = guide.partition("## " + title)[2].split("\n## ", 1)[0]
+            self.assertTrue(section, title)
+            for term in required:
+                self.assertIn(term, section, f"{title} missing {term}")
+        self.assertIn("--paired", (SKILL.parents[2] / "README.md").read_text())
+
+    def test_pairing_settings_checked_before_launch(self):
+        guide = SKILL.read_text()
+        serve = guide.split("## Serve a managed LoRA", 1)[1].split("\n## ", 1)[0]
+        before, after = serve.split("nan gpu quote OWNER/MODEL", 1)
+        for setting in ("--paired", "Advanced settings", "Memory and caching",
+                        "Prefix caching", "Off", "enable_prefix_caching", "omitted"):
+            self.assertIn(setting, before)
+        for term in ("Before launch", "gpu_count", "inference_engine", "vllm",
+                     "engine_config.enable_prefix_caching", "boolean", "false",
+                     "missing", "true", "do not launch"):
+            self.assertIn(term, after)
+        compare = guide.split("## Compare on one GPU", 1)[1].split("\n## ", 1)[0]
+        before_send = compare.split("nan gpu compare --paired", 1)[0]
+        self.assertIn("nan gpu status --json", before_send)
+        self.assertIn("engine_config.enable_prefix_caching", before_send)
+        self.assertIn("Serve a managed LoRA", before_send)
+        preparation = guide.split("## Prepare assistant-only conversations", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("Never print the file", preparation)
+
     def test_isolated_hub_scripts_and_plan_authorization(self):
         guide = SKILL.read_text()
         for term in ("nan gpu jobs prepare-hf", "source_sha256", "review_required",
@@ -445,6 +493,138 @@ class CLIHarness(unittest.TestCase):
             [self.binary, *argv[1:]], cwd=self.home, timeout=5,
             capture_output=True, text=True, check=False, env=self.environment(),
         )
+
+
+class AdapterWorkflow(CLIHarness):
+    def example(self, prefix):
+        matches = [shlex.split(part) for part in SKILL.read_text().split(chr(96))
+                   if part.startswith("nan gpu " + prefix + " ") and "--json" in part
+                   and ("--lora-job" in part or prefix not in ("check", "quote"))]
+        self.assertEqual(len(matches), 1, prefix)
+        return matches[0]
+
+    def test_commands_use_supported_options(self):
+        for prefix in ("jobs prepare-chat", "check", "quote", "compare --paired", "comparison-cost"):
+            argv = self.example(prefix)
+            help_cmd = ["nan", "gpu", *prefix.split(" --")[0].split(), "--help"]
+            help_result = self.invoke(help_cmd)
+            self.assertEqual(help_result.returncode, 0)
+            for flag in [arg for arg in argv if arg.startswith("--")]:
+                self.assertIn(flag, help_result.stdout.split(), prefix)
+            if prefix == "jobs prepare-chat":
+                self.assertNotIn("--out", argv)
+                self.assertIn("--use-hf-token", help_result.stdout)
+                self.assertIn("--out", help_result.stdout)
+                # Only the length is invalid. The CLI must stop before downloading a tokenizer.
+                argv[argv.index("--revision") + 1] = "a" * 40
+                for flag, prompt in (("--input", "First"), ("--validation", "Second")):
+                    row = {"messages": [{"role": "user", "content": prompt},
+                                        {"role": "assistant", "content": "Answer"}]}
+                    (self.home / argv[argv.index(flag) + 1]).write_text(json.dumps(row) + "\n")
+                argv[argv.index("--sequence-length") + 1] = "31"
+                result = self.invoke(argv)
+                self.assertNotEqual(result.returncode, 0)
+                error = json.loads(result.stderr)
+                self.assertEqual(error["error"], "invalid_arguments")
+                self.assertIn("sequence length of 32 to 2048", error["message"])
+            if prefix == "compare --paired":
+                self.assertNotIn("--include-answers", argv)
+                self.assertNotIn("--variant", argv)
+                self.assertNotIn("--base", argv)
+                argv[argv.index("--paired") + 1] = ID
+                argv.remove("--send-messages")
+                result = self.invoke(argv)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("--send-messages", result.stderr)
+        self.assertEqual(self.server.calls, [])
+
+    def test_private_adapter_preview(self):
+        for action in ("check", "quote"):
+            argv = [ID if arg == "JOB_ID" else arg for arg in self.example(action)]
+            self.assertNotIn("--lora", argv)
+            model = {"model": "OWNER/MODEL", "inference_engine": "vllm", "restricted": True,
+                     "lora": {"model": "_nan--jobs/" + ID, "revision": "a" * 40}}
+            if action == "quote":
+                model = {"currency": "eur", "quotes": [
+                    {**model, "id": ID, "max_cost_micros": 200000, "gpu_count": 1,
+                     "engine_config": {"enable_prefix_caching": False}}]}
+            self.server.response = model
+            result = self.invoke(argv)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), model)
+            _, body = self.server.calls[-1]
+            self.assertEqual(json.loads(body)["lora"], "job:" + ID)
+            if action == "quote":
+                self.assertNotIn("engine_config", json.loads(body))
+                offer = json.loads(result.stdout)["quotes"][0]
+                self.assertEqual(offer["gpu_count"], 1)
+                self.assertIs(offer["engine_config"]["enable_prefix_caching"], False)
+        self.assertEqual([path for path, _ in self.server.calls],
+                         ["/api/gpu/model-info", "/api/gpu/quotes?regions=2"])
+
+    def test_training_quote_pins_preview_revision(self):
+        guide = SKILL.read_text()
+        example = next(part for part in guide.split(chr(96))
+                       if part.startswith("nan gpu jobs quote finetune OWNER/MODEL --revision COMMIT_SHA"))
+        sha = "a" * 40
+        argv = shlex.split(example.replace("COMMIT_SHA", sha).replace("DATA_ID", ID))
+        help_result = self.invoke(["nan", "gpu", "jobs", "quote", "--help"])
+        for flag in [arg for arg in argv if arg.startswith("--")]:
+            self.assertIn(flag, help_result.stdout.split())
+        self.server.response = {"currency": "eur", "quotes": [
+            {"id": ID, "job": {"kind": "finetune"}, "model": "OWNER/MODEL",
+             "revision": sha, "max_cost_micros": 200000}]}
+        result = self.invoke(argv)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.server.calls), 1)
+        path, body = self.server.calls[0]
+        self.assertEqual(path, "/api/gpu/jobs/quotes?regions=2")
+        quote = json.loads(body)
+        self.assertEqual(quote["revision"], sha)
+        self.assertNotIn("revision", quote["job"])
+        self.assertEqual(quote["job"]["sequence_length"], 512)
+        self.assertIn("revision_mismatch", guide)
+
+    def test_comparison_settlement_uses_only_ids(self):
+        argv = self.example("comparison-cost")
+        rental, comparison = ID[:-1] + "1", ID[:-1] + "2"
+        evidence = {"rental_id": rental, "engine": "vllm", "base_revision": "a" * 40}
+        arm = {"endpoint_id": ID, "valid": 1, "outcomes": {"valid": 1}}
+        summary = {"paired": True, "comparison_id": comparison, "schema_version": 1,
+                   "cases": 1, "valid_pairs": 1, "status": "complete",
+                   "base": {**arm, "selector": "dedicated/" + ID + ":base",
+                            "evidence": {**evidence, "variant": "base"}},
+                   "variant": {**arm, "selector": "dedicated/" + ID,
+                               "evidence": {**evidence, "variant": "adapter", "adapter_revision": "b" * 40}}}
+        filename = self.home / "summary.json"
+        filename.write_text(json.dumps(summary))
+        argv[argv.index("--summary") + 1] = str(filename)
+        for status, requests, total, cost, attributable in (
+            ("settled", 2, 2, 12345, True),
+            ("pending", 2, 2, None, False),
+            ("shared", 2, 4, None, False),
+            ("settled", 2, 4, 12345, False),
+            ("settled", 4, 4, 12345, False),
+        ):
+            with self.subTest(status=status, requests=requests, total=total):
+                self.server.calls.clear()
+                self.server.response = {"rental_id": rental, "comparison_id": comparison, "endpoint_id": ID,
+                                        "requests": requests, "rental_requests": total, "currency": "EUR",
+                                        "status": status, "cost_micros": cost}
+                result = self.invoke(argv)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                receipt = json.loads(result.stdout)
+                self.assertEqual(receipt["status"], status)
+                self.assertEqual(receipt["cost_micros"], cost)
+                for key, numerator, denominator in (
+                    ("average_per_valid", 12345, 2),
+                    ("average_per_100_valid", 1234500, 2),
+                    ("average_per_pair", 12345, 1),
+                ):
+                    expected = {"numerator_micros": numerator, "denominator": denominator}
+                    self.assertEqual(receipt[key], expected if attributable else None)
+                self.assertEqual(self.server.calls, [
+                    (f"/api/gpu/comparisons/{rental}/cost?comparison_id={comparison}", b"")])
 
 
 class PlanGuide(CLIHarness):

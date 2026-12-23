@@ -12,6 +12,10 @@ Try an offline comparison with [CLI 0.2.20+](https://nan.builders/docs/cli-insta
 
 The agent should explain that GGUF accepts neither LoRA nor images and suggest checking a compatible Safetensors model with vLLM. See the [engine comparison](https://nan.builders/docs/dedicated-gpu#inference-engines). For an online test, start with a simulation quote. It needs no model, dataset or GPU allocation.
 
+With CLI 0.2.23+ the skill can also preview assistant-only training data, serve your completed LoRA directly, compare it against its base using `--paired` on one GPU, and check the settled rental cost. Start with a read-only request.
+
+> Check whether my existing LoRA endpoint can compare its adapter and base on one GPU. Explain what data would leave my computer and how you would verify the cost. Do not send prompts, change the endpoint or spend credits.
+
 ### 1. Sign in
 
 [Install the NaN CLI](https://nan.builders/docs/nan-cli) on the machine where your agent runs. In your own terminal, complete sign-in in the browser and verify access.
