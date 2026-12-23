@@ -496,6 +496,16 @@ class CLIHarness(unittest.TestCase):
 
 
 class AdapterWorkflow(CLIHarness):
+    def test_pinned_chat_tokenizer(self):
+        skill = SKILL.read_text()
+        for term in ("0.2.25", "tokenizer-compat/tokenizer.json", "tokenizer_path",
+                     "tokenizer_revision", "tokenizer_sha256", "tokenizer_bytes",
+                     "chatml-empty-think", "<think></think>"):
+            self.assertIn(term, skill)
+        result = self.invoke(["nan", "gpu", "jobs", "prepare-chat", "--help"])
+        self.assertIn("chatml-empty-think", result.stdout)
+
+
     def example(self, prefix):
         matches = [shlex.split(part) for part in SKILL.read_text().split(chr(96))
                    if part.startswith("nan gpu " + prefix + " ") and "--json" in part
