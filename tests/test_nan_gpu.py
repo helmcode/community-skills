@@ -504,7 +504,9 @@ class AdapterWorkflow(CLIHarness):
             self.assertIn(flag, help_text)
             self.assertIn(flag, skill)
         for term in ("0.2.26", "field_metrics", "strict_rate_bp", "pending_pairs", "restored_pairs",
-                     "allocation_method", "exclusive_rental_equal_share", "512 KiB"):
+                     "allocation_method", "exclusive_rental_equal_share", "512 KiB",
+                     "Never add overlapping batches", "Pauses keep billing",
+                     "rental_deadline", "false_attribution", "omissions"):
             self.assertIn(term, skill)
 
     def test_pinned_chat_tokenizer(self):

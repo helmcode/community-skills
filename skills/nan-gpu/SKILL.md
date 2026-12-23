@@ -360,9 +360,9 @@ CLI 0.2.23+ supports a ready single-GPU vLLM LoRA endpoint with prefix caching d
 
 With CLI 0.2.26+ for either comparison mode, use a fresh private `--checkpoint DIR`, `--progress` (JSON lines on stderr), optional `--batch-size N` and `--rental-until RFC3339` for the earliest expiry. Requests stop 30 seconds before that deadline. Pauses keep billing. Keep every file private and intact, including receipts with case IDs, task names and any explicitly retained answers. Save summaries and reports outside DIR.
 
-- Check `pending_pairs` and `stop_reason`. On `batch_limit`, confirm the rental, time and budget before adding `--resume` with the same checkpoint, exact input, key, endpoints, max tokens, diagnostics and answer settings. Use fresh output filenames. Omit the batch limit to finish. Never retry ambiguous dispatches automatically. Stop on invalid receipts.
+- Check `pending_pairs` and `stop_reason`. On `batch_limit`, confirm the rental, time and budget before adding `--resume` with the same checkpoint, exact input, key, endpoints, max tokens, diagnostics and answer settings. Use fresh output filenames. Omit the batch limit to finish. On `rental_deadline`, report partial results and pending counts. Never move to a new rental or retry ambiguous dispatches automatically. Stop on invalid receipts.
 - The final summary includes `restored_pairs`, even failed ones. Reconcile only the last cumulative summary. Never add overlapping batches. Release according to the agreed plan even on failure.
-- Separate delivery from structure and content. For each arm with valid `fields` cases, report `field_metrics` including `valid_json_rate_bp`, `exact_schema_rate_bp`, `correct_rate_bp`, `strict_rate_bp` (exact keys and values), omissions and false attribution. Divide basis points by 100 for percentages. Ignore rates for zero cases. Invalid objects count as missing fields.
+- Separate delivery from structure and content. For each arm with valid `fields` cases, report `field_metrics` including `valid_json_rate_bp`, `exact_schema_rate_bp`, `correct_rate_bp`, `strict_rate_bp` (exact keys and values), `omissions` (missing or null when a value was expected) and `false_attribution` (a value when null was expected). Divide basis points by 100 for percentages. Ignore rates for zero cases. Invalid objects count as missing fields.
 - `--diagnostics` flags Markdown fences and declared alternatives like `"fields":{"sum":4},"aliases":{"sum":"total"}` without changing pass or strict scores. Only expose non-sensitive task names via `--task-labels` in `by_task`.
 
 ## Reconcile a paired rental
@@ -371,7 +371,7 @@ Use CLI 0.2.23+ and the signed-in NaN session. Run `nan gpu comparison-cost --su
 
 - `pending` means wait for settlement. For `shared`, exclusive use could not be established. Leave averages unknown.
 - Only `settled` gives the whole rental `cost_micros` including startup and release. Require `complete`, every pair valid and `requests` equal to `rental_requests` and twice the case count before reporting averages.
-- Read `average_per_valid`, `average_per_100_valid` and `average_per_pair` as `numerator_micros` divided by `denominator`. Preserve exact fractions and treat null as unknown. With CLI 0.2.26+, require `allocation_method` of `exclusive_rental_equal_share` for these averages of time-based rental charges. Never promise a per-response rate.
+- Read `average_per_valid`, `average_per_100_valid` and `average_per_pair` as `numerator_micros` divided by `denominator`. Preserve exact fractions and treat null as unknown. With CLI 0.2.26+, require `allocation_method` of `exclusive_rental_equal_share` for these averages of time-based rental charges. Otherwise leave averages unknown. Never promise a per-response rate.
 
 ## Compare two existing dedicated endpoints
 
