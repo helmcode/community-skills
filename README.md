@@ -4,7 +4,7 @@ Teach your coding agent how to use NaN tools. [Browse all skills](skills/) or st
 
 ## nan-gpu
 
-Use [nan-gpu](skills/nan-gpu/SKILL.md) with your favorite agent that supports Agent Skills and shell commands to check a model, compare GPU offers and follow a job from launch to download.
+Use [nan-gpu](skills/nan-gpu/SKILL.md) with any agent that can run shell commands. It helps you check a model, compare GPU offers and follow a job from launch to download.
 
 Try an offline comparison with [CLI 0.2.20+](https://nan.builders/docs/cli-install) before signing in. Run `nan gpu engines` or give your agent this prompt.
 
@@ -16,15 +16,15 @@ With CLI 0.2.23+ the skill can also preview assistant-only training data, serve 
 
 > Check whether my existing LoRA endpoint can compare its adapter and base on one GPU. Explain what data would leave my computer and how you would verify the cost. Do not send prompts, change the endpoint or spend credits.
 
-For longer projects, [GPU Machines](skills/nan-gpu/references/machines.md) runs a multi-file PyTorch program after you close your laptop. Hosted execution is a limited pilot. Anyone with CLI 0.2.33+ on macOS or Linux can prepare a project offline.
+For longer projects, [GPU Machines](skills/nan-gpu/references/machines.md) runs a multi-file PyTorch program after you close your laptop. With CLI 0.2.33+ on macOS or Linux, you can prepare a project offline.
 
 > Use nan-gpu to prepare ./experiment for GPU Machines. Check how it would restore a checkpoint and show me the file manifest and size. Stay offline. Do not execute code, upload files or rent a GPU.
 
-For a hosted run, ask the agent to check `nan gpu machines capabilities --json` first. Approve sharing the reviewed files separately from approving a rental. Keep the machine ID to reconnect. Install the entire skill directory, including `references/`.
+For a hosted run, ask the agent to check `nan gpu machines capabilities --json` first. Approve sharing the reviewed files separately from approving a rental. Keep the machine ID to reconnect.
 
-### 1. Sign in
+### 1. Set up the CLI
 
-[Install the NaN CLI](https://nan.builders/docs/nan-cli) on the machine where your agent runs. In your own terminal, complete sign-in in the browser and verify access.
+[Install the NaN CLI](https://nan.builders/docs/cli-install) where your agent runs. For offline work, skip sign-in. For hosted work, start sign-in from your own terminal, finish in the browser and verify access.
 
 ```bash
 nan auth login
@@ -35,51 +35,19 @@ The agent uses that session when it runs the CLI. Keep the output private. The s
 
 ### 2. Install in your project
 
-Review the [skill instructions](https://github.com/helmcode/community-skills/tree/main/skills/nan-gpu) first. Run the command for your agent from the project root using Node.js and npx. Choose project scope if prompted. Reopen the agent in that directory.
-
-#### Codex
+Review the [skill instructions](https://github.com/helmcode/community-skills/tree/main/skills/nan-gpu) first. If your agent supports Agent Skills, run this command from the project root with Node.js and npx installed.
 
 ```bash
-npx skills add https://github.com/helmcode/community-skills/tree/main/skills/nan-gpu -a codex
+npx skills add https://github.com/helmcode/community-skills/tree/main/skills/nan-gpu
 ```
 
-```text
-$nan-gpu Check my project for GPU Machines compatibility offline. Explain how to save and restore progress. Do not execute code, upload files or rent a GPU.
-```
+Select your agent and project scope when prompted. For manual setup, copy the entire `skills/nan-gpu` directory, including `references/`, into your agent's project skills folder. If your agent has no skill loader, point it to the local `SKILL.md` and ask it to follow the linked guides as needed.
 
-#### Claude Code
+Reopen the agent in your project. Check that it can read the skill and run `nan gpu --help`. For hosted work, have it check `nan gpu status --json` privately in the same environment as your signed-in CLI. Never copy session files or API keys into a project.
 
-```bash
-npx skills add https://github.com/helmcode/community-skills/tree/main/skills/nan-gpu -a claude-code
-```
+Ask in plain language for a quote before spending any credit.
 
-In [Claude Code](https://code.claude.com/docs/en/skills), type the following in chat.
-
-```text
-/nan-gpu Compare five-minute Spot and on-demand quotes for a Brownian motion simulation in Europe. Use 100 steps and seed 7. Show the total EUR caps and expiry. Do not launch.
-```
-
-#### Pi
-
-```bash
-npx skills add https://github.com/helmcode/community-skills/tree/main/skills/nan-gpu -a pi
-```
-
-[Pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md) loads project skills after you trust the project. Type the following in chat.
-
-```text
-/skill:nan-gpu Compare five-minute Spot and on-demand quotes for a Brownian motion simulation in Europe. Use 100 steps and seed 7. Show the total EUR caps and expiry. Do not launch.
-```
-
-#### OMP and other agents
-
-With a local copy of this repository, start OMP from its root and load the skill explicitly.
-
-```bash
-omp --skill ./skills/nan-gpu/SKILL.md -p "Use nan-gpu to compare five-minute Spot and on-demand simulation quotes in Europe with 100 steps and seed 7. Show the total EUR caps and expiry. Do not launch."
-```
-
-For other agents, install the `skills/nan-gpu` directory in the project skill location supported by the agent. Verify that the agent loads `SKILL.md` and can run `nan gpu --help` and privately check `nan gpu status --json` in the same environment as your signed-in CLI. Start with the price-only prompt above. Do not copy session files or API keys into a project.
+> Use nan-gpu to compare five-minute Spot and on-demand quotes for a Brownian motion simulation in Europe with 100 steps and seed 7. Show the total EUR caps and expiry. Do not launch.
 
 ### 3. Review the offer
 

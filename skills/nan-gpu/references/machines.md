@@ -1,6 +1,6 @@
 # GPU Machines
 
-Use CLI 0.2.33+ to run one multi-file Python project on a dedicated GPU. Hosted execution is a limited pilot. Anyone on macOS or Linux can pack offline. For a running machine, go straight to **Reconnect**. For a local-only request skip sign-in and all network calls.
+Use CLI 0.2.33+ to run one multi-file Python project on a dedicated GPU. On macOS or Linux, you can pack offline. For a running machine, go straight to **Reconnect**. For a local-only request skip sign-in and all network calls.
 
 ## Plan the work
 
