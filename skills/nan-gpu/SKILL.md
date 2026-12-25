@@ -1,11 +1,15 @@
 ---
 name: nan-gpu
-description: Use the NaN community CLI to choose an inference engine for a Hugging Face model, compare GGUF variants, check supported job types, inspect OCI or Docker images, prepare Python bundles offline, run isolated custom Python or Docker GPU jobs, or price, launch and monitor dedicated GPU inference endpoints or managed GPU jobs, including bounded automatic continuation plans, pinned Hub script preparation, assistant-only conversation preparation, private finetune adapter deployment, single-GPU base versus LoRA comparisons, rental cost reconciliation, two-endpoint comparisons, Hugging Face dataset imports, managed PyTorch tensor calculations, training, LoRA fine-tuning, simulation, quantization, abliteration, checkpoint recovery and artifact downloads. Use for nan.builders Dedicated GPU requests. Shared inference and Helmcode enterprise use separate services.
+description: Use the NaN community CLI to choose an inference engine for a Hugging Face model, compare GGUF variants, check supported job types, inspect OCI or Docker images, prepare Python bundles offline, delegate long multi-file PyTorch projects to GPU Machines, run isolated custom Python or Docker GPU jobs, or price, launch and monitor dedicated GPU inference endpoints or managed GPU jobs, including bounded automatic continuation plans, pinned Hub script preparation, assistant-only conversation preparation, private finetune adapter deployment, single-GPU base versus LoRA comparisons, rental cost reconciliation, two-endpoint comparisons, Hugging Face dataset imports, managed PyTorch tensor calculations, training, LoRA fine-tuning, simulation, quantization, abliteration, checkpoint recovery and artifact downloads. Use for nan.builders Dedicated GPU requests. Shared inference and Helmcode enterprise use separate services.
 ---
 
 # NaN Dedicated GPU
 
 Use the [GPU overview](https://nan.builders/docs/dedicated-gpu), [agent setup](https://nan.builders/docs/cli#nan-gpu), [CLI reference](https://nan.builders/docs/cli-gpu) and [inference API](https://nan.builders/docs/api#tag/dedicated-gpu) for the current contracts. Pick the matching workflow below. For an offline inspection or packaging request, stay offline.
+
+## Delegate a multi-file GPU project
+
+For long PyTorch projects, detached runs, `nan gpu machines` or recovery from a Machine checkpoint, read [GPU Machines](references/machines.md) first. Use CLI 0.2.33+. The guide and offline packer are public. Hosted runs require pilot access. Use Machines' own capability check, file contract, approval steps and recovery rules. Skip the endpoint, isolated job and automatic continuation instructions below.
 
 ## Choose an inference engine
 
@@ -52,7 +56,7 @@ print(a @ a)
 
 ## Prepare a Python job offline
 
-Use this path only when the user asks to **package local files** or when preparing an isolated Python job under “Run an isolated GPU job”. Skip account and balance checks for offline preparation. Hosted Python execution requires CLI 0.2.16+ and an available isolated runtime. Custom Docker images use the restricted image path. Never substitute a managed job or run the program locally.
+Use this path to package a single script for “Run an isolated GPU job”. For multi-file projects follow [GPU Machines](references/machines.md). Skip account and balance checks for offline preparation. Hosted Python execution requires CLI 0.2.16+ and an available isolated runtime. Custom Docker images use the restricted image path. Never substitute a managed job or run the program locally.
 
 1. Confirm the installed CLI supports `nan gpu jobs prepare-python --help` (0.2.12 or later). If unavailable, stop. With approval, use `nan update` on 0.2.8 or later. Otherwise refer to the [official installer](https://nan.builders/docs/cli-install). Use only files the user identified in a trusted directory. Reject symlinks, secrets and paths outside the requested scope. Create a private temporary directory outside repositories and synced folders. Replace `PRIVATE_DIR` below with its absolute path, passed as a single quoted argument with the filename.
 2. Run `nan gpu jobs prepare-python main.py --input input.bin --out PRIVATE_DIR/job.json --json`. Omit `--input input.bin` if there is no data file. This reads files without importing Python. The JSON file contains plaintext source and base64 data. Never upload it as a dataset, paste it into chat, commit it or share it with another service.
@@ -172,7 +176,7 @@ Limits and guardrails
 
 ## Choose a workload
 
-Use an endpoint for interactive inference and a managed job for a finite computation with downloadable output. Managed jobs support fixed operations only. For arbitrary Python or a restricted container use only the isolated GPU job flow when its runtime capability is available. Isolated jobs run one program on one GPU with no network or SSH. Never reclassify custom code as training or a tensor calculation to proceed.
+Use an endpoint for interactive inference and a managed job for a finite computation with downloadable output. Managed jobs support fixed operations only. For a multi-file Python project use [GPU Machines](references/machines.md). For a single script with a small stdout result or a restricted container, use the isolated GPU job flow when its runtime capability is available. Isolated jobs run one program on one GPU with no network or SSH. Never reclassify custom code as training or a tensor calculation to proceed.
 
 For inference, run `nan gpu check OWNER/MODEL --json` with the selected engine and any required flags. Repeat the same model, engine, variant, `--lora OWNER/ADAPTER` and `--text-only` choices when quoting. Respect the supported context length. Use `--context-length` and, with vLLM, `--max-sequences`.
 

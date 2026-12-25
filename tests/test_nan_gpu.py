@@ -459,7 +459,7 @@ class AgentGuide(unittest.TestCase):
         guide = (SKILL.parents[2] / "README.md").read_text()
         path = SKILL.parent.relative_to(SKILL.parents[2])
         source = f"https://github.com/helmcode/community-skills/tree/main/{path}"
-        for agent, command in (("claude-code", "/nan-gpu"), ("pi", "/skill:nan-gpu")):
+        for agent, command in (("codex", "$nan-gpu"), ("claude-code", "/nan-gpu"), ("pi", "/skill:nan-gpu")):
             self.assertIn(f"npx skills add {source} -a {agent}", guide)
             self.assertIn(command, guide)
         self.assertIn("nan gpu status --json", guide)
@@ -493,6 +493,82 @@ class CLIHarness(unittest.TestCase):
             [self.binary, *argv[1:]], cwd=self.home, timeout=5,
             capture_output=True, text=True, check=False, env=self.environment(),
         )
+
+
+def machine_examples():
+    guide = (SKILL.parent / "references/machines.md").read_text()
+    return [shlex.split(line) for line in guide.splitlines()
+            if line.startswith("nan gpu machines ")]
+
+
+class MachineGuide(unittest.TestCase):
+    def test_route_and_approval_boundaries(self):
+        skill = SKILL.read_text()
+        self.assertIn("GPU Machines", skill.split("---")[1])
+        self.assertIn("references/machines.md", skill)
+        self.assertIn("references/machines.md", (SKILL.parents[2] / "README.md").read_text())
+        ref = (SKILL.parent / "references/machines.md").read_text()
+        for term in ("pilot", "available", "pytorch-v1", "start_outcome_unknown",
+                     "checkpoint_limited", "billing_ended_at", "/tmp/output.bin",
+                     "/tmp/checkpoint.bin", "/tmp/resume.bin", "checkpoint_sha256"):
+            self.assertIn(term, ref)
+        for block in ref.split("```bash\n")[1:]:
+            example = block.split("```", 1)[0].strip().splitlines()
+            for line in example:
+                if line.startswith(("nan gpu machines upload ", "nan gpu machines start ",
+                                    "nan gpu machines stop ")):
+                    self.assertEqual(len(example), 2)
+                    self.assertTrue(example[0].startswith("# Only after"))
+        self.assertEqual({cmd[3] for cmd in machine_examples()}, {
+            "capabilities", "pack", "upload", "quote", "start", "list",
+            "get", "wait", "stop", "checkpoint", "output",
+        })
+
+
+class MachineExamples(CLIHarness):
+    def test_guide_commands(self):
+        for cmd in machine_examples():
+            self.assertIn("--json", cmd)
+            with self.subTest(command=cmd[3]):
+                help_text = self.invoke(cmd[:4] + ["--help"])
+                self.assertEqual(help_text.returncode, 0, help_text.stderr)
+                for flag in (arg for arg in cmd if arg.startswith("--")):
+                    self.assertIn(flag, help_text.stdout)
+
+        project = self.home / "project"
+        project.mkdir()
+        (project / "main.py").write_text("raise RuntimeError('must not execute')")
+        (project / "utils.py").write_text("value = 1")
+        pack = next(c for c in machine_examples() if c[3] == "pack")
+        result = self.invoke(pack)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        manifest = json.loads(result.stdout)
+        self.assertTrue(manifest["local_only"])
+        self.assertEqual(manifest["files"], ["main.py", "utils.py"])
+        archive = (self.home / "project.tar").read_bytes()
+        self.assertEqual(manifest["sha256"], hashlib.sha256(archive).hexdigest())
+        self.assertEqual(self.server.calls, [])
+
+    def test_approved_launch_and_reconnection(self):
+        quote = "b1ea91f6-06c8-4447-a763-7147f9bbb9fb"
+        machine = {"id": ID, "project_id": ID, "quote_id": quote,
+                   "sha256": "a" * 64, "minutes": 120, "gpu": "RTX 4090",
+                   "region": "Europe", "status": "ready", "phase": "running",
+                   "cost_micros": 100, "max_micros": 1252500, "failure_code": ""}
+        args = {"QUOTE_ID": quote, "APPROVED_MICROS": "1252500", "MACHINE_ID": ID}
+        for action in ("start", "list", "get", "wait"):
+            cmd = next(c for c in machine_examples() if c[3] == action)
+            if action == "wait":
+                machine.update(status="stopped", phase="done")
+            self.server.response = {"machines": [machine]} if action == "list" else machine
+            result = self.invoke([args.get(arg, arg) for arg in cmd])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            record = json.loads(result.stdout)
+            observed = record["machines"][0] if action == "list" else record
+            for field in ("quote_id", "id", "status", "phase", "max_micros"):
+                self.assertEqual(observed[field], machine[field])
+        writes = [json.loads(data) for _, data in self.server.calls if data]
+        self.assertEqual(writes, [{"quote_id": quote, "max_micros": 1252500}])
 
 
 class AdapterWorkflow(CLIHarness):
