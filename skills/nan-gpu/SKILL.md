@@ -9,7 +9,7 @@ Use the [GPU overview](https://nan.builders/docs/dedicated-gpu), [agent setup](h
 
 ## Delegate a multi-file GPU project
 
-For long PyTorch projects, detached runs, `nan gpu machines` or recovery from a Machine checkpoint, read [GPU Machines](references/machines.md) first. Use CLI 0.2.33+. The guide and offline packer are public. Hosted runs require pilot access. Use Machines' own capability check, file contract, approval steps and recovery rules. Skip the endpoint, isolated job and automatic continuation instructions below.
+For long PyTorch projects, detached runs, `nan gpu machines` or recovery from a Machine checkpoint, read [GPU Machines](references/machines.md) first. Use CLI 0.2.33+. Pack offline without signing in. For new hosted work, follow the Machines capability check, file contract, approval steps and recovery rules. Skip the endpoint, isolated job and automatic continuation instructions below.
 
 ## Choose an inference engine
 

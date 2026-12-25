@@ -384,8 +384,8 @@ class AgentGuide(unittest.TestCase):
                        "set -o pipefail", "Never inspect or bypass", "compatibility"):
             self.assertIn(phrase, guide)
         readme = (SKILL.parents[2] / "README.md").read_text()
-        self.assertIn("your favorite agent", readme)
-        self.assertIn("omp --skill", readme)
+        self.assertIn("any agent", readme)
+        self.assertIn("shell commands", readme)
         self.assertIn("nan-gpu/SKILL.md", readme)
 
     def test_independent_consent_flags(self):
@@ -459,10 +459,13 @@ class AgentGuide(unittest.TestCase):
         guide = (SKILL.parents[2] / "README.md").read_text()
         path = SKILL.parent.relative_to(SKILL.parents[2])
         source = f"https://github.com/helmcode/community-skills/tree/main/{path}"
-        for agent, command in (("codex", "$nan-gpu"), ("claude-code", "/nan-gpu"), ("pi", "/skill:nan-gpu")):
-            self.assertIn(f"npx skills add {source} -a {agent}", guide)
-            self.assertIn(command, guide)
-        self.assertIn("nan gpu status --json", guide)
+        installs = [line for line in guide.splitlines() if line.startswith("npx skills add ")]
+        self.assertEqual(installs, [f"npx skills add {source}"])
+        for term in ("Select your agent", "project scope", "skills/nan-gpu", "references/",
+                     "Use nan-gpu", "nan gpu --help", "nan gpu status --json"):
+            self.assertIn(term, guide)
+        for doc in (guide, SKILL.read_text(), (SKILL.parent / "references/machines.md").read_text()):
+            self.assertNotRegex(doc, r"(?i)\b(codex|claude|hermes|pi|omp)\b")
 
 
 @unittest.skipUnless(os.environ.get("NAN_CLI_BINARY"), "requires a local nan binary")
@@ -506,9 +509,12 @@ class MachineGuide(unittest.TestCase):
         skill = SKILL.read_text()
         self.assertIn("GPU Machines", skill.split("---")[1])
         self.assertIn("references/machines.md", skill)
-        self.assertIn("references/machines.md", (SKILL.parents[2] / "README.md").read_text())
+        readme = (SKILL.parents[2] / "README.md").read_text()
+        self.assertIn("references/machines.md", readme)
         ref = (SKILL.parent / "references/machines.md").read_text()
-        for term in ("pilot", "available", "pytorch-v1", "start_outcome_unknown",
+        for doc in (readme, skill, ref):
+            self.assertNotRegex(doc, r"(?i)\b(pilot|enabled accounts|allowlisted)\b")
+        for term in ("nan gpu machines capabilities --json", "available: true", "pytorch-v1", "start_outcome_unknown",
                      "checkpoint_limited", "billing_ended_at", "/tmp/output.bin",
                      "/tmp/checkpoint.bin", "/tmp/resume.bin", "checkpoint_sha256"):
             self.assertIn(term, ref)
