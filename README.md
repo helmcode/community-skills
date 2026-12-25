@@ -16,6 +16,12 @@ With CLI 0.2.23+ the skill can also preview assistant-only training data, serve 
 
 > Check whether my existing LoRA endpoint can compare its adapter and base on one GPU. Explain what data would leave my computer and how you would verify the cost. Do not send prompts, change the endpoint or spend credits.
 
+For longer projects, [GPU Machines](skills/nan-gpu/references/machines.md) runs a multi-file PyTorch program after you close your laptop. Hosted execution is a limited pilot. Anyone with CLI 0.2.33+ on macOS or Linux can prepare a project offline.
+
+> Use nan-gpu to prepare ./experiment for GPU Machines. Check how it would restore a checkpoint and show me the file manifest and size. Stay offline. Do not execute code, upload files or rent a GPU.
+
+For a hosted run, ask the agent to check `nan gpu machines capabilities --json` first. Approve sharing the reviewed files separately from approving a rental. Keep the machine ID to reconnect. Install the entire skill directory, including `references/`.
+
 ### 1. Sign in
 
 [Install the NaN CLI](https://nan.builders/docs/nan-cli) on the machine where your agent runs. In your own terminal, complete sign-in in the browser and verify access.
@@ -30,6 +36,16 @@ The agent uses that session when it runs the CLI. Keep the output private. The s
 ### 2. Install in your project
 
 Review the [skill instructions](https://github.com/helmcode/community-skills/tree/main/skills/nan-gpu) first. Run the command for your agent from the project root using Node.js and npx. Choose project scope if prompted. Reopen the agent in that directory.
+
+#### Codex
+
+```bash
+npx skills add https://github.com/helmcode/community-skills/tree/main/skills/nan-gpu -a codex
+```
+
+```text
+$nan-gpu Check my project for GPU Machines compatibility offline. Explain how to save and restore progress. Do not execute code, upload files or rent a GPU.
+```
 
 #### Claude Code
 
@@ -75,6 +91,7 @@ To launch, choose one offer and explicitly approve its workload and maximum EUR 
 
 | Goal | Ask your agent |
 | --- | --- |
+| [GPU Machines](https://nan.builders/docs/dedicated-gpu-machines) | Find my existing run by its quote ID. Check the latest confirmed checkpoint and report cost and expiry. Do not stop or start anything. |
 | [Private endpoint](https://nan.builders/docs/dedicated-gpu) | Check whether my model and LoRA adapter are compatible. Compare 15-minute quotes. Stop before deployment. |
 | [Fine-tuning](https://nan.builders/docs/dedicated-gpu-training) | Validate my local JSONL without printing examples. Explain the difference between updating every weight and training an adapter. Ask before uploading. |
 | [Quantization](https://nan.builders/docs/dedicated-gpu-quantization) | Price an INT8 export and explain how to measure reconstruction error. Do not launch. |
