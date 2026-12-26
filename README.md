@@ -16,9 +16,11 @@ With CLI 0.2.23+ the skill can also preview assistant-only training data, serve 
 
 > Check whether my existing LoRA endpoint can compare its adapter and base on one GPU. Explain what data would leave my computer and how you would verify the cost. Do not send prompts, change the endpoint or spend credits.
 
-For longer projects, [GPU Machines](skills/nan-gpu/references/machines.md) runs a multi-file PyTorch program after you close your laptop. With CLI 0.2.33+ on macOS or Linux, you can prepare a project offline.
+For longer projects, [GPU Machines](skills/nan-gpu/references/machines.md) keeps a multi-file PyTorch job or headless Blender Cycles render running after you close your laptop. Prepare a project offline on macOS or Linux with CLI 0.2.33+ for PyTorch or 0.2.38+ for Blender.
 
 > Use nan-gpu to prepare ./experiment for GPU Machines. Check how it would restore a checkpoint and show me the file manifest and size. Stay offline. Do not execute code, upload files or rent a GPU.
+
+> Use nan-gpu to prepare a one-frame CUDA test for ./scene.blend. Check the camera and packed assets, then show me how to verify the GPU and rendered image. Stay offline and wait for approval before executing code or sharing files.
 
 For a hosted run, ask the agent to check `nan gpu machines capabilities --json` first. Approve sharing the reviewed files separately from approving a rental. Keep the machine ID to reconnect.
 
