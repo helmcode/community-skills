@@ -1,6 +1,6 @@
 ---
 name: nan-gpu
-description: Use the NaN community CLI to choose an inference engine for a Hugging Face model, compare GGUF variants, check supported job types, inspect OCI or Docker images, prepare Python bundles offline, delegate long multi-file PyTorch projects to GPU Machines, run isolated custom Python or Docker GPU jobs, or price, launch and monitor dedicated GPU inference endpoints or managed GPU jobs, including bounded automatic continuation plans, pinned Hub script preparation, assistant-only conversation preparation, private finetune adapter deployment, single-GPU base versus LoRA comparisons, rental cost reconciliation, two-endpoint comparisons, Hugging Face dataset imports, managed PyTorch tensor calculations, training, LoRA fine-tuning, simulation, quantization, abliteration, checkpoint recovery and artifact downloads. Use for nan.builders Dedicated GPU requests. Shared inference and Helmcode enterprise use separate services.
+description: Use the NaN community CLI to choose an inference engine for a Hugging Face model, compare GGUF variants, check supported job types, inspect OCI or Docker images, prepare Python bundles offline, delegate multi-file PyTorch projects or headless Blender Cycles renders to GPU Machines, run isolated custom Python or Docker GPU jobs, or price, launch and monitor dedicated GPU inference endpoints or managed GPU jobs, including bounded automatic continuation plans, pinned Hub script preparation, assistant-only conversation preparation, private finetune adapter deployment, single-GPU base versus LoRA comparisons, rental cost reconciliation, two-endpoint comparisons, Hugging Face dataset imports, managed PyTorch tensor calculations, training, LoRA fine-tuning, simulation, quantization, abliteration, checkpoint recovery and artifact downloads. Use for nan.builders Dedicated GPU requests. Shared inference and Helmcode enterprise use separate services.
 ---
 
 # NaN Dedicated GPU
@@ -9,7 +9,7 @@ Use the [GPU overview](https://nan.builders/docs/dedicated-gpu), [agent setup](h
 
 ## Delegate a multi-file GPU project
 
-For long PyTorch projects, detached runs, `nan gpu machines` or recovery from a Machine checkpoint, read [GPU Machines](references/machines.md) first. Use CLI 0.2.33+. Pack offline without signing in. For new hosted work, follow the Machines capability check, file contract, approval steps and recovery rules. Skip the endpoint, isolated job and automatic continuation instructions below.
+For long PyTorch projects, Blender Cycles renders, detached runs, `nan gpu machines` or recovery from a Machine checkpoint, read [GPU Machines](references/machines.md) first. Use CLI 0.2.33+ for PyTorch and 0.2.38+ for Blender. Pack offline without signing in. For new hosted work, follow the Machines capability check, file contract, approval steps and recovery rules. Skip the endpoint, isolated job and automatic continuation instructions below.
 
 ## Choose an inference engine
 
@@ -176,7 +176,7 @@ Limits and guardrails
 
 ## Choose a workload
 
-Use an endpoint for interactive inference and a managed job for a finite computation with downloadable output. Managed jobs support fixed operations only. For a multi-file Python project use [GPU Machines](references/machines.md). For a single script with a small stdout result or a restricted container, use the isolated GPU job flow when its runtime capability is available. Isolated jobs run one program on one GPU with no network or SSH. Never reclassify custom code as training or a tensor calculation to proceed.
+Use an endpoint for interactive inference and a managed job for a finite computation with downloadable output. Managed jobs support fixed operations only. For a multi-file Python project or a Blender render use [GPU Machines](references/machines.md). For a single script with a small stdout result or a restricted container, use the isolated GPU job flow when its runtime capability is available. Isolated jobs run one program on one GPU with no network or SSH. Never reclassify custom code as training or a tensor calculation to proceed.
 
 For inference, run `nan gpu check OWNER/MODEL --json` with the selected engine and any required flags. Repeat the same model, engine, variant, `--lora OWNER/ADAPTER` and `--text-only` choices when quoting. Respect the supported context length. Use `--context-length` and, with vLLM, `--max-sequences`.
 
