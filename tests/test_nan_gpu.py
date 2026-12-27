@@ -505,6 +505,17 @@ def machine_examples():
 
 
 class MachineGuide(unittest.TestCase):
+    def test_blender_discovery_and_preflight(self):
+        skill = SKILL.read_text()
+        _, metadata, body = skill.split("---", 2)
+        self.assertIn("Blender", metadata)
+        self.assertIn("Blender", body.partition("references/machines.md")[0])
+        guide = (SKILL.parent / "references/machines.md").read_text()
+        before_upload = guide.split("nan gpu machines upload ", 1)[0]
+        for token in ("0.2.38", "runtimes", "blender-4.5-v1", "/opt/blender/blender",
+                      "--disable-autoexec", "--python-exit-code 1", "CUDA", "/tmp/output.bin"):
+            self.assertIn(token, before_upload)
+
     def test_route_and_approval_boundaries(self):
         skill = SKILL.read_text()
         self.assertIn("GPU Machines", skill.split("---")[1])
@@ -532,6 +543,33 @@ class MachineGuide(unittest.TestCase):
 
 
 class MachineExamples(CLIHarness):
+    def test_blender_quotes_pin_runtime_and_checkpoint(self):
+        runtime = "blender-4.5-v1"
+        previous = "f1ecd63f-cc4d-40c5-b354-74603b784dfc"
+        args = {"PROJECT_ID": ID, "MACHINE_ID": previous}
+        commands = [c for c in machine_examples() if c[3] == "quote" and runtime in c]
+        self.assertCountEqual(["--resume" in c for c in commands], [False, True])
+        for cmd in commands:
+            argv = [args.get(arg, arg) for arg in cmd]
+            minutes = int(argv[argv.index("--minutes") + 1])
+            expected = {"project_id": ID, "minutes": minutes, "runtime": runtime}
+            quote = {"quote_id": ID, "runtime": runtime, "sha256": "a" * 64,
+                     "minutes": minutes, "collection_seconds": 780, "gpu": "RTX 3090",
+                     "region": "Europe", "hourly_micros": 600000,
+                     "max_micros": (minutes + 47) * 10000, "expires_at": "2099-01-01T00:00:00Z"}
+            if "--resume" in argv:
+                expected["resume_id"] = previous
+                quote["checkpoint_sha256"] = "b" * 64
+            self.server.response = quote
+            result = self.invoke(argv)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), quote)
+            self.server.response = dict(quote, runtime="pytorch-v1")
+            self.assertNotEqual(self.invoke(argv).returncode, 0)
+            self.assertEqual([json.loads(data) for _, data in self.server.calls], [expected, expected])
+            self.assertTrue(all(path.endswith("/machines/quote") for path, _ in self.server.calls))
+            self.server.calls.clear()
+
     def test_guide_commands(self):
         for cmd in machine_examples():
             self.assertIn("--json", cmd)
