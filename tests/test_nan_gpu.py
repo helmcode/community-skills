@@ -389,6 +389,19 @@ class AgentGuide(unittest.TestCase):
         self.assertIn(f"`output_bytes` {len(sample)}", guide)
         self.assertIn(f"`sha256` `{digest}`", guide)
         self.assertIn("hashlib", guide)
+
+    def test_shared_input_limits_before_upload(self):
+        skill = SKILL.read_text().split("nan gpu jobs upload FILE", 1)[0]
+        machines = (SKILL.parent / "references/machines.md").read_text().split("nan gpu machines upload ", 1)[0]
+        for name, text in (("jobs", skill), ("machines", machines)):
+            with self.subTest(guide=name):
+                limits = text.partition("24 slots of 512 MiB")[2].split("\n\n", 1)[0]
+                for term in ("64 unexpired inputs", "dataset or program", "one full slot",
+                             "declared size", "capped at 512 MiB", "eight unfinished",
+                             "three projects over 512 MiB", "128 GiB", "reservations"):
+                    self.assertIn(term, limits)
+        self.assertIn("two 256 MiB projects", skill)
+
     def test_dataset_quota_before_quote(self):
         guide = SKILL.read_text()
         upload = guide.split("On `nan gpu jobs upload`", 1)[-1].split("\n- ", 1)[0]
@@ -396,8 +409,10 @@ class AgentGuide(unittest.TestCase):
         for term in ("409", "503", "job_storage_unavailable", "failure_reason",
                      "dataset_limit", "upload_limit", "file_limit", "storage_limit",
                      "next_expiry_at", "not a guarantee", "never resend automatically",
-                     "--data-id", "more than three hours"):
+                     "--data-id", "more than three hours", "0.2.48", "0.2.49",
+                     "If the reason is missing", "saved `id`", "approval"):
             self.assertIn(term, upload)
+        self.assertNotIn("24 unexpired inputs", upload)
 
     def test_agent_contract(self):
         guide = SKILL.read_text()

@@ -83,6 +83,8 @@ Keep the plaintext archive private and outside the input directory. Require `loc
 
 ## Upload and quote
 
+Datasets, program packages and Machine projects share 24 slots of 512 MiB per account, with at most 64 unexpired inputs. Each dataset or program package uses one full slot. Each Machine project counts at its declared size, capped at 512 MiB, even before the first part arrives. The account also allows at most eight unfinished uploads, three projects over 512 MiB and 128 GiB of storage including result reservations. On `job_storage_unavailable`, check for an approved interrupted transfer before requesting another upload. Never retry automatically.
+
 Replace uppercase placeholders with verified values. Run each step separately. Never copy a token into a command or report.
 
 ```bash
