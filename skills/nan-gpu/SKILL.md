@@ -1,6 +1,6 @@
 ---
 name: nan-gpu
-description: Use the NaN community CLI to choose an inference engine for a Hugging Face model, compare GGUF variants, check supported job types, inspect OCI or Docker images, prepare Python bundles offline, delegate multi-file PyTorch projects or headless Blender Cycles renders to GPU Machines, run isolated custom Python or Docker GPU jobs, or price, launch and monitor dedicated GPU inference endpoints or managed GPU jobs, including bounded automatic continuation plans, pinned Hub script preparation, assistant-only conversation preparation, private finetune adapter deployment, single-GPU base versus LoRA comparisons, rental cost reconciliation, two-endpoint comparisons, Hugging Face dataset imports, managed PyTorch tensor calculations, training, LoRA fine-tuning, simulation, quantization, abliteration, checkpoint recovery and artifact downloads. Use for nan.builders Dedicated GPU requests. Shared inference and Helmcode enterprise use separate services.
+description: Use the NaN community CLI to choose an inference engine for a Hugging Face model, compare GGUF variants, check supported job types, inspect OCI or Docker images, prepare Python bundles offline, plan Unreal Movie Render Queue locally, delegate PyTorch, Blender Cycles or packaged Unreal builds to GPU Machines, run isolated custom Python or Docker GPU jobs, or price, launch and monitor dedicated GPU inference endpoints or managed GPU jobs, including bounded automatic continuation plans, pinned Hub script preparation, assistant-only conversation preparation, private finetune adapter deployment, single-GPU base versus LoRA comparisons, rental cost reconciliation, two-endpoint comparisons, Hugging Face dataset imports, managed PyTorch tensor calculations, training, LoRA fine-tuning, simulation, quantization, abliteration, checkpoint recovery and artifact downloads. Use for nan.builders Dedicated GPU requests. Shared inference and Helmcode enterprise use separate services.
 ---
 
 # NaN Dedicated GPU
@@ -9,7 +9,7 @@ Use the [GPU overview](https://nan.builders/docs/dedicated-gpu), [agent setup](h
 
 ## Delegate a multi-file GPU project
 
-For long PyTorch projects, Blender Cycles renders, detached runs, `nan gpu machines` or recovery from a Machine checkpoint, read [GPU Machines](references/machines.md) first. Use CLI 0.2.33+ for PyTorch and 0.2.38+ for Blender. Pack offline without signing in. For new hosted work, follow the Machines capability check, file contract, approval steps and recovery rules. Skip the endpoint, isolated job and automatic continuation instructions below.
+For PyTorch projects, Blender Cycles renders, Unreal Editor plans, packaged Unreal builds, detached runs, `nan gpu machines` or recovery from a Machine checkpoint, read [GPU Machines](references/machines.md) first. Use CLI 0.2.33+ for PyTorch, 0.2.38+ for Blender and 0.2.46+ for Unreal. Pack offline without signing in. For new hosted work, follow the Machines capability check, file contract, approval steps and recovery rules. Skip the endpoint, isolated job and automatic continuation instructions below.
 
 ## Choose an inference engine
 

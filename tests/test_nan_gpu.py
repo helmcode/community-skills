@@ -17,6 +17,7 @@ import tarfile
 import tempfile
 import threading
 import unittest
+import zipfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 SKILL = Path(__file__).resolve().parents[1] / "skills/nan-gpu/SKILL.md"
@@ -505,6 +506,25 @@ def machine_examples():
 
 
 class MachineGuide(unittest.TestCase):
+    def test_unreal_approval_and_recovery(self):
+        skill = SKILL.read_text()
+        _, metadata, body = skill.split("---", 2)
+        self.assertIn("Unreal", metadata)
+        self.assertIn("Unreal", body.partition("references/machines.md")[0])
+        guide = (SKILL.parent / "references/machines.md").read_text()
+        before_upload = guide.split("nan gpu machines upload ", 1)[0]
+        for term in ("0.2.46", "Movie Render Queue", "--execute", "HighResShot", "-DumpMovie",
+                     "medium_storage.runtimes", "large_storage.runtimes", "unreal-linux-v1",
+                     "3.5 GiB", "256 MiB", "16 GiB", "-NaNStartFrame", "-NaNOutputDir", "%08d.png"):
+            self.assertIn(term, before_upload)
+        commands = [c for c in machine_examples() if c[3] == "unreal"]
+        self.assertCountEqual([c[4] for c in commands], ["editor", "editor", "pack", "pack", "pack", "verify"])
+        self.assertTrue(all("--execute" not in c for c in commands))
+        self.assertIn("nan gpu machines unreal verify capture.zip --plan PLAN_SHA256 --json", guide)
+        self.assertIn("result.json", guide)
+        self.assertIn("frame.png", guide)
+        self.assertLess(guide.index("nan gpu machines unreal verify"), guide.index("--resume MACHINE_ID"))
+
     def test_blender_discovery_and_preflight(self):
         skill = SKILL.read_text()
         _, metadata, body = skill.split("---", 2)
@@ -538,11 +558,99 @@ class MachineGuide(unittest.TestCase):
                     self.assertTrue(example[0].startswith("# Only after"))
         self.assertEqual({cmd[3] for cmd in machine_examples()}, {
             "capabilities", "pack", "upload", "quote", "start", "list",
-            "get", "wait", "stop", "checkpoint", "output",
+            "get", "wait", "stop", "checkpoint", "output", "unreal",
         })
 
 
 class MachineExamples(CLIHarness):
+    def test_unreal_editor_plans_never_execute_or_connect(self):
+        commands = [c for c in machine_examples() if c[3:5] == ["unreal", "editor"]]
+        self.assertEqual(len(commands), 2)
+        for cmd in commands:
+            (self.home / cmd[5]).write_text('{"FileVersion":3}')
+            self.assertNotIn("--execute", cmd)
+            result = self.invoke(cmd)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            plan = json.loads(result.stdout)
+            self.assertTrue(plan["local_only"])
+            self.assertFalse(plan["executed"])
+            self.assertFalse(plan["frames_verified"])
+            asset = cmd[cmd.index("--queue" if "--queue" in cmd else "--preset") + 1]
+            self.assertIn("-MoviePipelineConfig=" + asset, plan["argv"])
+        self.assertFalse(self.server.calls)
+
+    def test_unreal_pack_is_offline_and_pins_the_plan(self):
+        with zipfile.ZipFile(self.home / "BUILD.zip", "w") as build:
+            # Just an ELF identification header. Packing must never execute it.
+            build.writestr("Linux/Hall/Binaries/Linux/Hall",
+                           b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\x00")
+            build.writestr("Linux/Hall/Content/scene.pak", b"scene")
+        commands = [c for c in machine_examples() if c[3:5] == ["unreal", "pack"]]
+        self.assertEqual(len(commands), 3)
+        for cmd in commands:
+            result = self.invoke(cmd)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            manifest = json.loads(result.stdout)
+            self.assertTrue(manifest["local_only"])
+            archive = self.home / cmd[cmd.index("--out") + 1]
+            self.assertEqual(manifest["sha256"], hashlib.sha256(archive.read_bytes()).hexdigest())
+            with tarfile.open(archive) as project:
+                config = project.extractfile("render.json").read()
+            self.assertEqual(manifest["plan"], hashlib.sha256(config).hexdigest())
+            settings = json.loads(config)
+            self.assertEqual(settings["storage"], "medium-v1")
+            mode = cmd[cmd.index("--mode") + 1] if "--mode" in cmd else "still"
+            self.assertEqual(settings["mode"], mode)
+            self.assertEqual(settings["total"], {"still": 1, "movie": 72, "sequence": 120}[mode])
+            if mode == "sequence":
+                self.assertEqual(settings["batch"], 24)
+            elif mode == "movie":
+                self.assertNotIn("--batch-frames", cmd)
+            archive.unlink()
+        self.assertFalse(self.server.calls)
+
+    def test_unreal_verification_rejects_diagnostics_offline(self):
+        verify, = [c for c in machine_examples() if c[3:5] == ["unreal", "verify"]]
+        with zipfile.ZipFile(self.home / "capture.zip", "w") as capture:
+            capture.writestr("result.json", '{"captured":false}')
+            capture.writestr("engine.log", "private log")
+        result = self.invoke([item.replace("PLAN_SHA256", "a" * 64) for item in verify])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(json.loads(result.stdout or result.stderr)["error"], "capture_failed")
+        self.assertNotIn("private log", result.stdout + result.stderr)
+        self.assertFalse(self.server.calls)
+
+    def test_unreal_quotes_keep_storage_and_runtime(self):
+        commands = [c for c in machine_examples() if c[3] == "quote" and "unreal-linux-v1" in c]
+        self.assertCountEqual(["--resume" in c for c in commands], [False, True])
+        previous = "f1ecd63f-cc4d-40c5-b354-74603b784dfc"
+        caps = {"version": 1, "available": True, "runtime": "pytorch-v1",
+                "min_minutes": 15, "max_minutes": 480, "part_bytes": 8 << 20,
+                "project_bytes": 512 << 20, "output_bytes": 512 << 20,
+                "checkpoint_bytes": 128 << 20,
+                "medium_storage": {"storage": "medium-v1", "runtimes": ["unreal-linux-v1"],
+                                   "project_bytes": 4 << 30, "output_bytes": 1 << 30,
+                                   "checkpoint_bytes": 256 << 20, "scratch_bytes": 16 << 30,
+                                   "checkpoint_total_bytes": 4 << 30, "collection_seconds": 1908}}
+        for cmd in commands:
+            minutes = int(cmd[cmd.index("--minutes") + 1])
+            expected = {"project_id": ID, "minutes": minutes, "runtime": "unreal-linux-v1",
+                        "storage": "medium-v1"}
+            quote = {"quote_id": ID, "runtime": "unreal-linux-v1", "storage": "medium-v1",
+                     "sha256": "a" * 64, "minutes": minutes, "collection_seconds": 1908,
+                     "gpu": "RTX 3090", "region": "Europe", "hourly_micros": 600000,
+                     "max_micros": (minutes + 47) * 10000, "expires_at": "2099-01-01T00:00:00Z"}
+            if "--resume" in cmd:
+                expected["resume_id"] = previous
+                quote["checkpoint_sha256"] = "b" * 64
+            self.server.route = lambda path, _: caps if path.endswith("/capabilities") else quote
+            result = self.invoke([{"PROJECT_ID": ID, "MACHINE_ID": previous}.get(x, x) for x in cmd])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), quote)
+            self.assertEqual([path.split("/")[-1] for path, _ in self.server.calls], ["capabilities", "quote"])
+            self.assertEqual(json.loads(self.server.calls[-1][1]), expected)
+            self.server.calls.clear()
+
     def test_blender_quotes_pin_runtime_and_checkpoint(self):
         runtime = "blender-4.5-v1"
         previous = "f1ecd63f-cc4d-40c5-b354-74603b784dfc"
@@ -574,7 +682,7 @@ class MachineExamples(CLIHarness):
         for cmd in machine_examples():
             self.assertIn("--json", cmd)
             with self.subTest(command=cmd[3]):
-                help_text = self.invoke(cmd[:4] + ["--help"])
+                help_text = self.invoke((cmd[:5] if cmd[3] == "unreal" else cmd[:4]) + ["--help"])
                 self.assertEqual(help_text.returncode, 0, help_text.stderr)
                 for flag in (arg for arg in cmd if arg.startswith("--")):
                     self.assertIn(flag, help_text.stdout)
