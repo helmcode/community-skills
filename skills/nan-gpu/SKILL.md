@@ -1,6 +1,6 @@
 ---
 name: nan-gpu
-description: Use the NaN community CLI to choose an inference engine for a Hugging Face model, compare GGUF variants, check supported job types, inspect OCI or Docker images, prepare Python bundles offline, plan Unreal Movie Render Queue locally, delegate PyTorch, Blender Cycles or packaged Unreal builds to GPU Machines, run isolated custom Python or Docker GPU jobs, or price, launch and monitor dedicated GPU inference endpoints or managed GPU jobs, including bounded automatic continuation plans, pinned Hub script preparation, assistant-only conversation preparation, private finetune adapter deployment, single-GPU base versus LoRA comparisons, rental cost reconciliation, two-endpoint comparisons, Hugging Face dataset imports, managed PyTorch tensor calculations, training, LoRA fine-tuning, simulation, quantization, abliteration, checkpoint recovery and artifact downloads. Use for nan.builders Dedicated GPU requests. Shared inference and Helmcode enterprise use separate services.
+description: Use the NaN community CLI to choose an inference engine for a Hugging Face model, compare GGUF variants, check supported job types, inspect OCI or Docker images, prepare Python bundles offline, plan Unreal Movie Render Queue locally, delegate PyTorch, Blender Cycles or packaged Unreal builds to GPU Machines, run isolated custom Python or Docker GPU jobs, or price, launch and monitor dedicated GPU inference endpoints or managed GPU jobs, including async chat recovery, bounded automatic continuation plans, pinned Hub script preparation, assistant-only conversation preparation, private finetune adapter deployment, single-GPU base versus LoRA comparisons, rental cost reconciliation, two-endpoint comparisons, Hugging Face dataset imports, managed PyTorch tensor calculations, training, LoRA fine-tuning, simulation, quantization, abliteration, checkpoint recovery and artifact downloads. Use for nan.builders Dedicated GPU requests. Shared inference and Helmcode enterprise use separate services.
 ---
 
 # NaN Dedicated GPU
@@ -316,6 +316,29 @@ Never add consent flags by default. On the selected quote, `requires_consent` is
 - For ready endpoints use model `dedicated/ENDPOINT_ID` from `endpoint_id` at `https://api.nan.builders/dedicated/v1`. New dedicated keys can call all current and future dedicated endpoints on the account. Legacy keys remain scoped and use the original model ID. Reuse an authorized key.
 - Only on request, list metadata with `nan gpu keys ls --json` or create with `nan gpu keys create NAME --out PRIVATE_FILE` outside repositories. Never print the file. Revoke only the explicitly authorized key. Use `nan gpu keys revoke KEY_ID` for account keys or `nan gpu keys revoke KEY_ID --endpoint ENDPOINT_ID` with both IDs from the same `legacy_keys[]` entry.
 - For managed jobs check `job_state`, `step`, `total` and `artifact_bytes`. When `job_state` is `done` and `artifact_bytes` is positive, download with `nan gpu jobs download JOB_ID --out result.tar` into a new private path. Treat the archive as untrusted. Inspect its file list and `report.json` without executing contents or extracting unsafe paths. Uploaded datasets, artifacts and checkpoints expire after 24 hours. Save required outputs promptly.
+
+## Recover a long chat request
+
+For a long generation on a ready endpoint, confirm permission to send the messages. Use an authorized dedicated GPU account key with `POST https://api.nan.builders/dedicated/v1/chat/completions`. Recovery excludes legacy endpoint keys, personal platform keys, comparisons, streams and bodies over 256 KiB. Disable automatic SDK retries.
+
+Replace both placeholders. Use the endpoint's `endpoint_id` and a fresh lowercase UUIDv7 per generation. Serialize once and keep the bytes private. Send within one minute of the UUID timestamp with the client clock within ten seconds of UTC.
+
+```json
+{
+  "model": "dedicated/<endpoint_id>",
+  "messages": [{"role": "user", "content": "Name one moon of Jupiter."}],
+  "stream": false,
+  "nan_async": true,
+  "nan_request_id": "<fresh-uuidv7>"
+}
+```
+
+- Allow 12 seconds for admission and up to six minutes for generation. Keep the rental funded. Polling does not extend it. Each account can run two recoverable generations at a time and hold up to eight pending tickets and 64 unexpired tickets in total. On `429 request_queue_full`, wait before trying the same ID while still fresh.
+- On HTTP 202 `pending`, wait for `Retry-After` (two seconds), then repeat the same POST with the same key and identical bytes. Stop polling on a result, a terminal error or ten minutes from the UUID timestamp. Keep the client UUID. The gateway can omit `X-NaN-Request-Id` and that header cannot recover a result.
+- If a poll returns `429 rate_limited`, HTTP 502, `503 inference_unavailable` or `503 unavailable`, the generation can still be running. Respect `Retry-After` when present, back off and check only with the same ID, bytes and key within the original ten-minute window. Never create a new ID to resolve a failed poll.
+- After a disconnect, use the same recovery procedure only if the original body included `nan_request_id`. For synchronous recovery omit `nan_async` from the start, keep the UUID and wait at least one second on `409 request_pending` before checking again. Treat HTTP 424 or a lost connection as uncertain. Never automatically start another generation. A restart can leave `409 request_outcome_unknown`. Stop on this error, `idempotency_conflict`, `request_expired` or `422 async_result_too_large` (serialized result over 360 KiB).
+- For synchronous vLLM JSON without a comparison ID, set a total timeout above six minutes. Leading whitespace every 45 seconds can commit HTTP 200 before the result. Parse the entire JSON and check `error.code` even on HTTP 200. Discard incomplete or invalid structured output.
+- For `inference_unavailable`, report the optional `error.reason` (`inference_timeout`, `inference_transport`, `inference_engine` or `inference_protocol`). The owner API `GET /api/gpu` can show `deployments[].generation_health.status` as `degraded` after two such failures in ten minutes without a successful generation. The rental can remain `ready` and billable. Do not assume CLI output includes this warning.
 
 ## Monitor paired evaluation and transfers
 
