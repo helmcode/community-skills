@@ -414,6 +414,21 @@ class AgentGuide(unittest.TestCase):
             self.assertIn(term, upload)
         self.assertNotIn("24 unexpired inputs", upload)
 
+    def test_storage_consent(self):
+        guide = SKILL.read_text()
+        section = guide.partition("## Free GPU job storage\n")[2].split("\n## ", 1)[0]
+        self.assertIn("Free GPU job storage", guide.split("On `nan gpu jobs upload`", 1)[1])
+        for term in ("nan gpu storage status --json", "nan gpu storage ls --json",
+                     "protected_reason", "cleanable", "account-wide", "checkpoints",
+                     "irreversible", "Never delete automatically", "storage_selection_changed",
+                     "storage_file_protected", "never retry", "fresh approval"):
+            self.assertIn(term, section)
+        consent = section.index("explicit approval")
+        for command in ("rm FILE_ID", "clean"):
+            self.assertLess(section.index(f"nan gpu storage {command} --dry-run --json"), consent)
+            self.assertGreater(section.index(f"nan gpu storage {command} --confirm TOKEN --json"), consent)
+        self.assertNotIn("--yes", section)
+
     def test_agent_contract(self):
         guide = SKILL.read_text()
         for term in ("stderr", "launch_outcome_unknown", "key_outcome_unknown",
@@ -540,6 +555,37 @@ class CLIHarness(unittest.TestCase):
             [self.binary, *argv[1:]], cwd=self.home, timeout=5,
             capture_output=True, text=True, check=False, env=self.environment(),
         )
+
+
+class StorageExamples(CLIHarness):
+    def test_preview_and_confirm_only_the_same_selection(self):
+        section = SKILL.read_text().partition("## Free GPU job storage\n")[2].split("\n## ", 1)[0]
+        token = "ab" * 32
+        item = {"id": ID, "job_id": "124dbbf0-e2f3-4ee7-903c-5318feeddffe", "kind": "artifact",
+                "size_bytes": 150, "complete": True, "cleanable": True,
+                "created_at": "2026-12-27T12:05:00Z", "expires_at": "2026-12-28T12:05:00Z"}
+        for action in ("rm", "clean"):
+            examples = [shlex.split(part) for part in section.split("`")
+                        if part.startswith(f"nan gpu storage {action} ") and "--json" in part]
+            self.assertEqual(len(examples), 2)
+            for preview, argv in zip((True, False), examples):
+                reply = {"files": [item], "count": 1, "bytes": 150, "dry_run": preview}
+                body = {"dry_run": preview}
+                if action == "rm":
+                    body["id"] = ID
+                if preview:
+                    reply["confirmation"] = token
+                else:
+                    body["confirm"] = token
+                self.server.response = reply
+                self.server.calls.clear()
+                result = self.invoke([{"FILE_ID": ID, "TOKEN": token}.get(arg, arg) for arg in argv])
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout), reply)
+                self.assertEqual(len(self.server.calls), 1)
+                path, data = self.server.calls[0]
+                self.assertEqual(path, f"/api/gpu/storage/{action}")
+                self.assertEqual(json.loads(data), body)
 
 
 def machine_examples():
