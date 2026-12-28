@@ -108,6 +108,24 @@ class API(BaseHTTPRequestHandler):
 
 
 class AgentGuide(unittest.TestCase):
+    def test_long_chat_recovery(self):
+        guide = SKILL.read_text()
+        section = guide.partition("## Recover a long chat request\n")[2].split("\n## ", 1)[0]
+        self.assertIn("POST https://api.nan.builders/dedicated/v1/chat/completions", section)
+        example = json.loads(section.split("```json\n", 1)[1].split("```", 1)[0])
+        self.assertEqual(example["model"], "dedicated/<endpoint_id>")
+        self.assertTrue(example["messages"][0]["content"])
+        self.assertIs(example["stream"], False)
+        self.assertIs(example["nan_async"], True)
+        self.assertEqual(example["nan_request_id"], "<fresh-uuidv7>")
+        self.assertRegex(section, r"429 rate_limited.*502.*503 inference_unavailable.*503 unavailable.*back off.*same ID")
+        for term in ("dedicated GPU account key", "lowercase UUIDv7", "256 KiB", "360 KiB",
+                     "HTTP 202", "Retry-After", "same key", "identical bytes", "ten minutes",
+                     "request_outcome_unknown", "HTTP 424", "Never automatically",
+                     "45 seconds", "HTTP 200", "error.code", "error.reason",
+                     "GET /api/gpu", "generation_health", "degraded"):
+            self.assertIn(term, section)
+
     def test_single_gpu_adapter_workflow(self):
         guide = SKILL.read_text()
         self.assertIn("0.2.23+", guide)
