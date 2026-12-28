@@ -513,7 +513,7 @@ class MachineGuide(unittest.TestCase):
         self.assertIn("Unreal", body.partition("references/machines.md")[0])
         guide = (SKILL.parent / "references/machines.md").read_text()
         before_upload = guide.split("nan gpu machines upload ", 1)[0]
-        for term in ("0.2.46", "Movie Render Queue", "--execute", "HighResShot", "-DumpMovie",
+        for term in ("0.2.46", "Movie Render Queue", "--execute", "HighResShot", "--no-ray-tracing", "-DumpMovie",
                      "medium_storage.runtimes", "large_storage.runtimes", "unreal-linux-v1",
                      "3.5 GiB", "256 MiB", "16 GiB", "-NaNStartFrame", "-NaNOutputDir", "%08d.png"):
             self.assertIn(term, before_upload)

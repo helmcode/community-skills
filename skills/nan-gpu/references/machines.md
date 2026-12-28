@@ -43,6 +43,8 @@ Check the proposed arguments privately. Only append `--execute` after explicit l
 nan gpu machines unreal pack BUILD.zip --width 1920 --height 1080 --out project.tar --json
 ```
 
+If Vulkan detects the GPU but device creation fails, check whether the build supports rasterization. Offer `--no-ray-tracing` at pack time to pass `-noraytracing` to the engine. Explain the visual change first. Keep the original archive, use a new plan and request a new quote. Never change rendering settings during a resume.
+
 **Short clip.** For a build supporting `-DumpMovie` at a fixed time step, choose this alternative in a fresh directory. It captures 72 PNGs starting at zero in one rental. The entire clip must fit the output limit. Omit `--batch-frames`. The build controls the camera. This mode has no resume or Movie Render Queue.
 
 ```bash
