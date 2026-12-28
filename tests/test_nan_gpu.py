@@ -389,6 +389,16 @@ class AgentGuide(unittest.TestCase):
         self.assertIn(f"`output_bytes` {len(sample)}", guide)
         self.assertIn(f"`sha256` `{digest}`", guide)
         self.assertIn("hashlib", guide)
+    def test_dataset_quota_before_quote(self):
+        guide = SKILL.read_text()
+        upload = guide.split("On `nan gpu jobs upload`", 1)[-1].split("\n- ", 1)[0]
+        self.assertIn("On `nan gpu jobs upload`", guide)
+        for term in ("409", "503", "job_storage_unavailable", "failure_reason",
+                     "dataset_limit", "upload_limit", "file_limit", "storage_limit",
+                     "next_expiry_at", "not a guarantee", "never resend automatically",
+                     "--data-id", "more than three hours"):
+            self.assertIn(term, upload)
+
     def test_agent_contract(self):
         guide = SKILL.read_text()
         for term in ("stderr", "launch_outcome_unknown", "key_outcome_unknown",
