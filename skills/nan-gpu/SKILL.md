@@ -128,6 +128,8 @@ Isolated GPU jobs are CLI-only and use the live CLI entitlement and session. Bro
 
 Each isolated rental uses one of five shared slots across endpoints and jobs. There is no Spot option for an isolated job. If isolation is busy, do not switch to a different workload. Follow the [Python and Docker walkthrough](https://nan.builders/docs/cli-gpu#run-an-isolated-python-or-docker-job).
 
+For a continuous worker or private HTTP service, use [continuous programs](references/continuous-programs.md) instead of the one-shot walkthrough below.
+
 The Python profile includes torch with CUDA. For a safe PyTorch example, save this as `main.py` in a private trusted directory.
 
 ```python
@@ -182,6 +184,10 @@ Limits and guardrails
 - `nan gpu jobs isolated quote` does not start a job. `start` takes the explicit `--max-micros` cap. `list` returns the newest 50 jobs. `get`, `start` and `stop` return one job with `id`, `quote_id`, `runtime`, `sha256`, `status`, `failure_code` (empty when none), `cost_micros`, `max_micros` and `output_ready`. Status is `queued`, `provisioning`, `ready`, `stopping`, `stopped` or `failed`.
 - Stop is a request, not proof of release. `stopping` is pending. Only `stopped` or `failed` confirms release. Poll `get` until `status` is `stopped` or `failed` and review `cost_micros`. Present early stop as a separate alternative branch only when the user asks to abort. On failure, report `failure_code` and ask before a new quote.
 - The program's stdout is saved as the result, up to 1 MiB. `nan gpu jobs isolated output JOB_ID --out NEW_FILE --json` verifies canonical base64 in `output_b64`, matching lowercase `sha256` and the 1 MiB decoded limit. It never renders the bytes and writes a new file without overwriting an existing path. Check the saved file with `wc -c` and `shasum -a 256` against the CLI receipt (`output_bytes` and `sha256`). Report only the length and digest. For the sample program, expect `output_bytes` 28 and `sha256` `440e8608427f6d30c572ec66c367ef5bde705d52665ac5e9c8a41d7566606dc5`. Treat the saved file as untrusted.
+
+## Recover a continuous program
+
+For background or private HTTP programs, read [continuous programs](references/continuous-programs.md) before quoting. CLI 0.2.54+ supports `--retry-isolation` only with persistent checkpoint recovery. Every replacement startup can cost money even on failure. Never add this option by default. Require explicit approval for the upload, then the purchase, recovery policy and total spending limit. Follow `replacement_id` and reconcile the budget before declaring the chain closed.
 
 ## Choose a workload
 
@@ -309,7 +315,8 @@ On failure with CLI 0.2.7 or later, expect a nonzero exit and a JSON object on s
   - `dataset_limit` means the next input would exceed the shared slots or input count. `upload_limit` covers unfinished uploads, `file_limit` protects result slots and `storage_limit` includes active reservations. Wait for capacity. Optional `next_expiry_at` is the earliest relevant expiry in UTC, not a guarantee of space.
   - Check saved `id` values from earlier uploads. For training, reuse `--data-id` only for an identical authorized dataset with more than three hours remaining. Obtain approval before another upload.
 - `job_storage_unavailable` with HTTP 409 can occur after quoting. Active jobs reserve room for results within 128 GiB. Wait for settlement or file expiry, then request a new quote and approval. Do not delete user files to unblock a job. If the user separately requests cleanup, follow **Free GPU job storage**.
-- For isolated jobs, `start_outcome_unknown` or a lost start response means check `nan gpu jobs isolated list --json`, then follow the bounded recovery procedure under “Run an isolated GPU job”. Never request a new quote or start another rental automatically. `output_not_ready` means wait for `output_ready` true and verify release and cost. Treat `isolation_unavailable` as unavailable and stop.
+- For one-shot isolated jobs, `start_outcome_unknown` or a lost start response means check `nan gpu jobs isolated list --json`, then follow the bounded recovery procedure under “Run an isolated GPU job”. Never request a new quote or start another rental automatically. `output_not_ready` means wait for `output_ready` true and verify release and cost. On `isolation_unavailable` stop and verify settlement.
+- For continuous programs, on `start_outcome_unknown`, a lost start response or `isolation_unavailable` after launch, follow [continuous programs](references/continuous-programs.md). Check the existing rental, follow each `replacement_id` and monitor `recovery_retry_at` and the chain budget until settlement. Never repeat a purchase automatically.
 - For `price_changed` or `allocation_failed`, check the terminal rental status and `billing_started_at`, `billing_ended_at` and `cost_micros`. A missing billing end while stopping does not establish release. Explain the outcome and obtain approval before another purchase.
 - `architecture_unsupported`, `unsupported_weights` and missing capacity describe different problems. Report the actual operation and error. Do not silently substitute another model, region or job type. For Hugging Face access errors, report that the requested revision could not be read. Avoid guessing whether an existing token is connected.
 

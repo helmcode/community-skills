@@ -414,6 +414,31 @@ class AgentGuide(unittest.TestCase):
             self.assertIn(term, upload)
         self.assertNotIn("24 unexpired inputs", upload)
 
+    def test_continuous_recovery_consent(self):
+        guide = SKILL.read_text()
+        section = guide.partition("## Recover a continuous program\n")[2].split("\n## ", 1)[0]
+        self.assertIn("references/continuous-programs.md", section)
+        self.assertIn("--retry-isolation", section)
+        self.assertNotIn("Treat `isolation_unavailable` as unavailable and stop", guide)
+        instruction = next(line for line in guide.splitlines() if line.startswith("- For continuous programs, on"))
+        for term in ("start_outcome_unknown", "isolation_unavailable", "references/continuous-programs.md",
+                     "replacement_id", "recovery_retry_at", "budget", "Never repeat"):
+            self.assertIn(term, instruction)
+        ref = (SKILL.parent / "references/continuous-programs.md").read_text()
+        for term in ("0.2.54", "explicit approval", "authenticated checkpoint", "isolation_unavailable",
+                     "verified release", "credential cleanup", "rolling 24 hours", '"retry_isolation":true',
+                     "start_outcome_unknown", "replacement_id", "recovery_retry_at", "checkpoint_at",
+                     "nan gpu budget show PROGRAM_ID --json", "NAN_CHECKPOINT_V1", "/nan-resume.bin"):
+            self.assertIn(term, ref)
+        lines = ref.replace("\\\n", " ").splitlines()
+        for action in ("quote", "start"):
+            commands = [shlex.split(line) for line in lines if line.startswith("nan gpu jobs isolated " + action + " ")]
+            self.assertEqual(len(commands), 1)
+            for flag in ("--continuous", "--recover", "--persistent-recovery", "--retry-isolation", "--json"):
+                self.assertIn(flag, commands[0])
+            for cap in ("hourly", "first-window", "total"):
+                self.assertEqual(f"--max-{cap}-micros" in commands[0], action == "start")
+
     def test_storage_consent(self):
         guide = SKILL.read_text()
         section = guide.partition("## Free GPU job storage\n")[2].split("\n## ", 1)[0]
