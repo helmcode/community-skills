@@ -100,9 +100,10 @@ class API(BaseHTTPRequestHandler):
         route = getattr(self.server, "route", None)
         response = route(self.path, data) if route else self.server.response
         self.send_response(200)
-        self.send_header("Content-Type", "application/json")
+        binary = isinstance(response, bytes)
+        self.send_header("Content-Type", "application/octet-stream" if binary else "application/json")
         self.end_headers()
-        self.wfile.write(json.dumps(response).encode())
+        self.wfile.write(response if binary else json.dumps(response).encode())
 
     do_POST = do_GET = do_DELETE = do_PUT = request_gpu
 
@@ -617,6 +618,119 @@ def machine_examples():
     guide = (SKILL.parent / "references/machines.md").read_text()
     return [shlex.split(line) for line in guide.splitlines()
             if line.startswith("nan gpu machines ")]
+
+
+SESSION_GUIDE = SKILL.parent / "references/machine-sessions.md"
+
+
+class SessionGuide(unittest.TestCase):
+    def test_select_sessions_before_admitting_new_work(self):
+        self.assertIn("references/machine-sessions.md", SKILL.read_text())
+        self.assertIn("(machine-sessions.md)", (SKILL.parent / "references/machines.md").read_text())
+        guide = SESSION_GUIDE.read_text()
+        self.assertNotRegex(guide, r"(?i)\b(codex|claude|hermes|pi|omp|pilot|allowlisted)\b")
+        before_quote = guide.split("nan gpu machines sessions quote ", 1)[0]
+        for term in ("CLI 0.2.55+", "nan gpu machines capabilities --json", "sessions.available",
+                     "sessions.runtimes", "blender-4.5-v1", "128 MiB", "4,096", "/tmp/project",
+                     "Idle time", "15 minutes", "850 seconds", "external host", "offline"):
+            self.assertIn(term, before_quote)
+        for term in ("start_outcome_unknown", "session_action_unknown", "session_not_settled",
+                     "command_id_conflict", "snapshot_failed", "storage_full", "transfer_failed",
+                     "correction_needed", "--wait-for-space", "billing_ended_at", "remaining_micros",
+                     "100 GiB", "30 days", "checkpoint_sha256", "untrusted", "24 hours"):
+            self.assertIn(term, guide)
+        for block in guide.split("```bash\n")[1:]:
+            example = block.split("```", 1)[0].strip().splitlines()
+            for line in example:
+                if line.startswith("nan gpu machines sessions "):
+                    command = shlex.split(line)
+                    self.assertIn("--json", command)
+                    if command[4] in {"start", "exec", "cancel", "pause", "stop"}:
+                        self.assertEqual(len(example), 2)
+                        self.assertTrue(example[0].startswith("# Only after"))
+
+
+class SessionExamples(CLIHarness):
+    def test_delegate_pause_download_and_quote_resume(self):
+        if "sessions" not in self.invoke(["nan", "gpu", "machines", "--help"]).stdout.split():
+            self.skipTest("local CLI predates reusable sessions")
+        session = "06355b4b-7f6d-46c5-bce1-69c3d72759f2"
+        rental = "444e8858-5869-47ea-87ae-cb7c602cb4db"
+        command = "8f0c0697-87d1-4380-b9dd-e6b2896a6bc5"
+        project = "8686628e-8411-41c9-b263-11107832c500"
+        root = "/api/gpu/machines"
+        base = root + "/sessions"
+        current = base + "/" + rental
+        args = {"SESSION_ID": session, "RENTAL_ID": rental, "PROJECT_ID": project,
+                "COMMAND_UUID": command, "QUOTE_ID": ID, "RENTAL_MAX": "1070000", "SESSION_LIMIT": "3000000"}
+        examples = [[args.get(token, token) for token in shlex.split(line)]
+                    for line in SESSION_GUIDE.read_text().splitlines() if line.startswith("nan gpu machines ")]
+
+        def run(action, path, reply, payload=None, flag=None, parts=None):
+            cmd, = [c for c in examples if c[3:3+len(action.split())] == action.split()
+                    and (flag is None or flag in c)]
+            examples.remove(cmd)
+            self.server.calls.clear()
+            self.server.route = lambda url, _: reply if url == path else (parts or {}).get(url, {})
+            result = self.invoke(cmd)
+            self.assertEqual(result.returncode, 0, (cmd, result.stderr))
+            self.assertEqual([url for url, _ in self.server.calls], [path, *(parts or {})])
+            self.assertEqual(json.loads(self.server.calls[0][1] or "null"), payload)
+            return json.loads(result.stdout)
+
+        caps = {"version": 1, "available": True, "runtime": "pytorch-v1", "min_minutes": 15,
+                "max_minutes": 480, "part_bytes": 8 << 20, "project_bytes": 512 << 20,
+                "output_bytes": 512 << 20, "checkpoint_bytes": 128 << 20,
+                "sessions": {"version": 1, "available": True, "runtimes": ["pytorch-v1"],
+                             "snapshot_bytes": 128 << 20, "retention_days": 30, "idle_seconds": 900,
+                             "capture_reserve_seconds": 840}}
+        self.assertTrue(run("capabilities", root + "/capabilities", caps)["sessions"]["available"])
+        terms = {"runtime": "pytorch-v1", "minutes": 60}
+        quote = dict(terms, session_id=session, quote_id=ID, sha256="a" * 64, collection_seconds=840,
+                     gpu="RTX 4090", region="Europe", hourly_micros=600000, max_micros=1070000,
+                     expires_at="2099-01-01T10:00:00Z")
+        run("sessions quote", base + "/quote", quote, dict(terms, project_id=project), "--project")
+        approval = {"quote_id": ID, "max_micros": 1070000, "limit_micros": 3000000}
+        started = dict(approval, session_id=session, rental_id=rental)
+        run("sessions start", base + "/start", started, approval)
+        view = dict(started, runtime="pytorch-v1", gpu="RTX 4090", region="Europe", state="ready",
+                    phase="idle", pause_pending=False, created_at="2099-01-01T10:00:00Z",
+                    hourly_micros=600000, held_micros=1070000, cost_micros=100000,
+                    remaining_micros=1930000, snapshot_bytes=0, resumable=False)
+        run("sessions list", base, {"rentals": [view]})
+        run("sessions get", current, view)
+        run("sessions wait", current, view, flag="idle")
+        script = self.home / "step.sh"
+        script.write_text("cd /tmp/project && python3 main.py\n")
+        script.chmod(0o600)
+        run("sessions exec", current + "/exec", {"ok": True, "id": command},
+            {"command": script.read_text(), "id": command})
+        receipt = {"id": command, "rental_id": rental, "state": "succeeded", "exit_code": 0,
+                   "skipped": False, "truncated": False, "log_expired": False, "log_base64": "YWJj"}
+        result = run("sessions result", current + "/commands/" + command, receipt)
+        self.assertNotIn("log_base64", result)
+        self.assertEqual((self.home / "step.log").read_bytes(), b"abc")
+        run("sessions pause", current + "/pause", {"ok": True}, {})
+
+        header = struct.pack(">8sBHcBHI", b"NANSNAP1", 7, 1, b"f", 6, 8, 3) + b"data.binabc"
+        blob = header + hashlib.sha256(header).digest()
+        sha = hashlib.sha256(blob).hexdigest()
+        saved = dict(view, phase="paused", state="stopped", held_micros=0, remaining_micros=2900000,
+                     snapshot_bytes=len(blob), snapshot_expires_at="2099-01-31T10:15:00Z",
+                     resumable=True, billing_ended_at="2099-01-01T10:15:00Z")
+        run("sessions wait", current, saved, flag="--wait-for-space")
+        run("sessions wait", current, saved, flag="settled")
+        manifest = {"format": "NANSNAP1", "part_bytes": 8 << 20, "bytes": len(blob),
+                    "sha256": sha, "expires_at": saved["snapshot_expires_at"]}
+        run("sessions download", current + "/snapshot", manifest,
+            parts={current + "/snapshot/" + sha + "/parts/0": blob})
+        self.assertEqual((self.home / "recovered/data.bin").read_bytes(), b"abc")
+        run("sessions quote", base + "/quote", dict(quote, checkpoint_sha256=sha),
+            dict(terms, resume_id=session), "--resume")
+        # Independent examples of explicitly authorized interruptions.
+        run("sessions cancel", current + "/cancel", {"ok": True}, {"id": command})
+        run("sessions stop", current + "/stop", {"ok": True}, {"discard_unsaved": True})
+        self.assertEqual(examples, [])
 
 
 class MachineGuide(unittest.TestCase):
