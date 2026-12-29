@@ -1094,6 +1094,7 @@ class MachineGuide(unittest.TestCase):
         self.assertEqual({cmd[3] for cmd in machine_examples()}, {
             "capabilities", "pack", "upload", "quote", "start", "list",
             "get", "wait", "stop", "checkpoint", "output", "unreal", "volume",
+            "datasets", "logs",
         })
 
 
@@ -1356,7 +1357,7 @@ class MachineExamples(CLIHarness):
                 continue
             self.assertIn("--json", cmd)
             with self.subTest(command=cmd[3]):
-                help_text = self.invoke((cmd[:5] if cmd[3] in ("unreal", "volume") else cmd[:4]) + ["--help"])
+                help_text = self.invoke((cmd[:5] if cmd[3] in ("unreal", "volume", "datasets") else cmd[:4]) + ["--help"])
                 self.assertEqual(help_text.returncode, 0, help_text.stderr)
                 for flag in (arg for arg in cmd if arg.startswith("--")):
                     self.assertIn(flag, help_text.stdout)
