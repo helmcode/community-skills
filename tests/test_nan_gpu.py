@@ -624,6 +624,21 @@ SESSION_GUIDE = SKILL.parent / "references/machine-sessions.md"
 
 
 class SessionGuide(unittest.TestCase):
+    def test_reclaim_only_the_confirmed_session_snapshot(self):
+        guide = SESSION_GUIDE.read_text()
+        self.assertNotIn("Only resume uses the session ID", guide)
+        listing = "nan gpu machines sessions snapshots --json"
+        removal = "nan gpu machines sessions delete-snapshot SESSION_ID --confirm VERSION --json"
+        self.assertEqual(guide.count(listing), 1)
+        self.assertEqual(guide.count(removal), 1)
+        before, after = guide.split(removal)
+        for term in (listing, "CLI 0.2.56+", "volume delete", "removable=true", "irreversible",
+                     "active session access", "exact session and version"):
+            self.assertIn(term, before)
+        for term in ("snapshot_changed", "snapshot_delete_outcome_unknown", "fresh approval",
+                     "immediately", "expired=true"):
+            self.assertIn(term, after)
+
     def test_select_sessions_before_admitting_new_work(self):
         self.assertIn("references/machine-sessions.md", SKILL.read_text())
         self.assertIn("(machine-sessions.md)", (SKILL.parent / "references/machines.md").read_text())
@@ -645,7 +660,7 @@ class SessionGuide(unittest.TestCase):
                 if line.startswith("nan gpu machines sessions "):
                     command = shlex.split(line)
                     self.assertIn("--json", command)
-                    if command[4] in {"start", "exec", "cancel", "pause", "stop"}:
+                    if command[4] in {"start", "exec", "cancel", "pause", "stop", "delete-snapshot"}:
                         self.assertEqual(len(example), 2)
                         self.assertTrue(example[0].startswith("# Only after"))
 
@@ -730,6 +745,23 @@ class SessionExamples(CLIHarness):
         # Independent examples of explicitly authorized interruptions.
         run("sessions cancel", current + "/cancel", {"ok": True}, {"id": command})
         run("sessions stop", current + "/stop", {"ok": True}, {"discard_unsaved": True})
+
+        # Recovery is supported on CLI 0.2.55 even though early removal arrived later.
+        if "delete-snapshot" not in self.invoke(["nan", "gpu", "machines", "sessions", "--help"]).stdout.split():
+            self.assertEqual([cmd[4] for cmd in examples], ["snapshots", "delete-snapshot"])
+            return
+        path = root + "/session-snapshots"
+        ref = {"session_id": session, "version": "ab" * 32, "bytes": len(blob)}
+        entry = dict(ref, expires_at=saved["snapshot_expires_at"], removable=True)
+        listed = run("sessions snapshots", path, {"snapshots": [entry]})
+        selected, = listed["snapshots"]
+        self.assertEqual(selected, entry)
+        delete, = examples
+        self.assertEqual(delete[-4:], [session, "--confirm", "VERSION", "--json"])
+        delete[-2] = selected["version"]
+        receipt = dict(ref, expired=True)
+        result = run("sessions delete-snapshot", f"{path}/{session}/{ref['version']}", receipt)
+        self.assertEqual(result, receipt)
         self.assertEqual(examples, [])
 
 
