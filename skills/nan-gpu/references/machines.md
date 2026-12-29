@@ -1,5 +1,7 @@
 # GPU Machines
 
+For multiple commands on the same rented GPU, use [Reusable GPU sessions](machine-sessions.md) with CLI 0.2.55+. Follow that guide for session recovery, snapshots and spending limits. The checkpoint workflow below applies to standalone Machines.
+
 Use CLI 0.2.33+ for PyTorch, 0.2.38+ for headless Blender, 0.2.46+ for local Unreal Editor or packaged builds and 0.2.50+ for remote Unreal Editor. On macOS or Linux, you can pack offline. For a running machine, go straight to **Reconnect**. For volume snapshots (CLI 0.2.52+), see **Keep files between rentals**. For a local-only request skip sign-in and all network calls.
 
 For isolated background workers and private HTTP services, follow [continuous programs](continuous-programs.md). GPU Machines use their own checkpoint files and resume commands.
