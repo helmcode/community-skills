@@ -595,6 +595,17 @@ def machine_examples():
 
 
 class MachineGuide(unittest.TestCase):
+    def test_billable_startup_when_reconnecting(self):
+        guide = (SKILL.parent / "references/machines.md").read_text()
+        reconnect = guide.split("nan gpu machines wait MACHINE_ID --timeout 9h --json", 1)[1]
+        before_stop = reconnect.split("nan gpu machines stop ", 1)[0]
+        for term in ("optional", "`billing_started_at`", "`ready_at`", "`billing_ended_at`",
+                     "CLI 0.2.53+", "ready_at - billing_started_at", "cost_micros"):
+            self.assertIn(term, before_stop)
+        self.assertRegex(before_stop, r"`ready_at`.*VM.*receive.*render")
+        self.assertRegex(before_stop, r"fail.*charge.*`ready_at`")
+        self.assertRegex(before_stop, r"missing.*unknown")
+
     def test_unreal_approval_and_recovery(self):
         skill = SKILL.read_text()
         _, metadata, body = skill.split("---", 2)
