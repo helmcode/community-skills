@@ -243,6 +243,10 @@ nan gpu machines get MACHINE_ID --json
 nan gpu machines wait MACHINE_ID --timeout 9h --json
 ```
 
+Preparation is billed and its duration varies. All three timestamps are optional. Billing runs from `billing_started_at` to `billing_ended_at`. At `ready_at` the VM can receive the project. Transfer, program launch and rendering still follow.
+
+For VM startup, parse both RFC 3339 timestamps with their time zones and compute `ready_at - billing_started_at`. If either is missing or out of order, report the duration as unknown. A failed startup can incur charges without reaching `ready_at`. Use final `cost_micros` for the actual charge.
+
 Closing a laptop, Ctrl+C, a read failure or `wait_timeout` ends local monitoring only. Billing may continue. Recheck with `get` or repeat `wait` on the same ID. Check server `deadline`, phase and checkpoint age. A terminal wait can also report failure. Verify release with `status` equal to `stopped` or `failed`. Report `failure_code`, final `cost_micros` and `billing_ended_at` if billed. Flag unconfirmed release explicitly.
 
 ```bash
