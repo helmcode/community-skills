@@ -600,7 +600,7 @@ class MachineGuide(unittest.TestCase):
         reconnect = guide.split("nan gpu machines wait MACHINE_ID --timeout 9h --json", 1)[1]
         before_stop = reconnect.split("nan gpu machines stop ", 1)[0]
         for term in ("optional", "`billing_started_at`", "`ready_at`", "`billing_ended_at`",
-                     "ready_at - billing_started_at", "cost_micros"):
+                     "CLI 0.2.53+", "ready_at - billing_started_at", "cost_micros"):
             self.assertIn(term, before_stop)
         self.assertRegex(before_stop, r"`ready_at`.*VM.*receive.*render")
         self.assertRegex(before_stop, r"fail.*charge.*`ready_at`")
