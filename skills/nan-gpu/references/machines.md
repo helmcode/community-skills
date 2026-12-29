@@ -2,6 +2,8 @@
 
 Use CLI 0.2.33+ for PyTorch, 0.2.38+ for headless Blender, 0.2.46+ for local Unreal Editor or packaged builds and 0.2.50+ for remote Unreal Editor. On macOS or Linux, you can pack offline. For a running machine, go straight to **Reconnect**. For volume snapshots (CLI 0.2.52+), see **Keep files between rentals**. For a local-only request skip sign-in and all network calls.
 
+For isolated background workers and private HTTP services, follow [continuous programs](continuous-programs.md). GPU Machines use their own checkpoint files and resume commands.
+
 ## Plan the work
 
 - Split independent work into batches, such as simulation tiles, evaluation shards or training steps. Estimate input, intermediate state and output sizes first. If authorized, test checkpoint recovery with a small trusted example and compare it with an uninterrupted run. Packing alone never authorizes execution.
