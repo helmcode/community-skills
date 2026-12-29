@@ -1,6 +1,6 @@
 ---
 name: nan-gpu
-description: Use the NaN community CLI for nan.builders Dedicated GPU requests. Choose an inference engine for a Hugging Face model, compare GGUF variants, check job support, inspect OCI or Docker images, prepare Python bundles offline, plan Unreal Movie Render Queue locally, delegate PyTorch, Blender Cycles or packaged Unreal builds to GPU Machines, run isolated Python or Docker jobs, or price, launch and monitor dedicated inference endpoints or managed jobs. Includes async chat recovery, bounded automatic continuation plans, pinned Hub scripts, assistant-only conversation preparation, private finetune adapter deployment, single-GPU base versus LoRA comparisons, rental cost reconciliation, two-endpoint comparisons, Hugging Face dataset imports, PyTorch tensor calculations, training, LoRA fine-tuning, simulation, quantization, abliteration, checkpoint recovery, artifact downloads and job storage cleanup. Shared inference and Helmcode enterprise use separate services.
+description: Use the NaN community CLI for nan.builders Dedicated GPU requests. Choose an inference engine for a Hugging Face model, compare GGUF variants, check job support, inspect OCI or Docker images, prepare Python bundles offline, manage volume snapshots, plan local or remote Unreal Movie Render Queue, delegate PyTorch, Blender Cycles or packaged Unreal builds to GPU Machines, run isolated Python or Docker jobs, or price, launch and monitor dedicated inference endpoints or managed jobs. Includes async chat recovery, bounded automatic continuation plans, pinned Hub scripts, assistant-only conversation preparation, private finetune adapter deployment, single-GPU base versus LoRA comparisons, rental cost reconciliation, two-endpoint comparisons, Hugging Face dataset imports, PyTorch tensor calculations, training, LoRA fine-tuning, simulation, quantization, abliteration, checkpoint recovery, artifact downloads and job storage cleanup. Shared inference and Helmcode enterprise use separate services.
 ---
 
 # NaN Dedicated GPU
@@ -9,7 +9,7 @@ Use the [GPU overview](https://nan.builders/docs/dedicated-gpu), [agent setup](h
 
 ## Delegate a multi-file GPU project
 
-For PyTorch projects, Blender Cycles renders, Unreal Editor plans, packaged Unreal builds, detached runs, `nan gpu machines` or recovery from a Machine checkpoint, read [GPU Machines](references/machines.md) first. Use CLI 0.2.33+ for PyTorch, 0.2.38+ for Blender and 0.2.46+ for Unreal. Pack offline without signing in. For new hosted work, follow the Machines capability check, file contract, approval steps and recovery rules. Skip the endpoint, isolated job and automatic continuation instructions below.
+For PyTorch projects, Blender Cycles renders, local Movie Render Queue plans, remote Unreal Editor renders of editable projects, packaged Unreal builds, volume snapshots, detached runs, `nan gpu machines` or recovery from a Machine checkpoint, read [GPU Machines](references/machines.md) first. Use CLI 0.2.33+ for PyTorch, 0.2.38+ for Blender, 0.2.46+ for local Unreal Editor or packaged builds and 0.2.50+ for private remote Unreal 5.9 projects and shot batches. Volume snapshots require CLI 0.2.52+ and `volume_storage` for new uploads and staging. Pack offline without signing in. For new hosted work, follow the Machines capability check, file contract, approval steps and recovery rules. Skip the endpoint, isolated job and automatic continuation instructions below.
 
 ## Choose an inference engine
 
@@ -185,7 +185,7 @@ Limits and guardrails
 
 ## Choose a workload
 
-Use an endpoint for interactive inference and a managed job for a finite computation with downloadable output. Managed jobs support fixed operations only. For a multi-file Python project or a Blender render use [GPU Machines](references/machines.md). For a single script with a small stdout result or a restricted container, use the isolated GPU job flow when its runtime capability is available. Isolated jobs run one program on one GPU with no network or SSH. Never reclassify custom code as training or a tensor calculation to proceed.
+Use an endpoint for interactive inference and a managed job for a finite computation with downloadable output. Managed jobs support fixed operations only. For a multi-file Python project, Blender render or Unreal project use [GPU Machines](references/machines.md). For a single script with a small stdout result or a restricted container, use the isolated GPU job flow when its runtime capability is available. Isolated jobs run one program on one GPU with no network or SSH. Never reclassify custom code as training or a tensor calculation to proceed.
 
 For inference, run `nan gpu check OWNER/MODEL --json` with the selected engine and any required flags. Repeat the same model, engine, variant, `--lora OWNER/ADAPTER` and `--text-only` choices when quoting. Respect the supported context length. Use `--context-length` and, with vLLM, `--max-sequences`.
 

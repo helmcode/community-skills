@@ -1,11 +1,11 @@
 # GPU Machines
 
-Use CLI 0.2.33+ for PyTorch, 0.2.38+ for headless Blender and 0.2.46+ for Unreal. On macOS or Linux, you can pack offline. For a running machine, go straight to **Reconnect**. For a local-only request skip sign-in and all network calls.
+Use CLI 0.2.33+ for PyTorch, 0.2.38+ for headless Blender, 0.2.46+ for local Unreal Editor or packaged builds and 0.2.50+ for remote Unreal Editor. On macOS or Linux, you can pack offline. For a running machine, go straight to **Reconnect**. For volume snapshots (CLI 0.2.52+), see **Keep files between rentals**. For a local-only request skip sign-in and all network calls.
 
 ## Plan the work
 
 - Split independent work into batches, such as simulation tiles, evaluation shards or training steps. Estimate input, intermediate state and output sizes first. If authorized, test checkpoint recovery with a small trusted example and compare it with an uninterrupted run. Packing alone never authorizes execution.
-- Expect one on-demand RTX 3090 or 4090 selected from inventory, a four-CPU quota, 12 GiB RAM, no SSH and no network. The default runtime includes PyTorch with CUDA. Use the runtime's native dependencies. For Python, bundle only reviewed modules and inputs. The program starts in `/tmp/project`. By default the writable 3 GiB `/tmp` is temporary and mounted `noexec`.
+- Expect one on-demand RTX 3090 or 4090 selected from inventory. The program has no SSH or network access. The standard profiles have a four-CPU quota and 12 GiB RAM. The private editor has a 10-CPU quota and 40 GiB RAM. The default runtime includes PyTorch with CUDA. Use the runtime's native dependencies. For Python, bundle only reviewed modules and inputs. The program starts in `/tmp/project`. By default the writable 3 GiB `/tmp` is temporary and mounted `noexec`.
 - Write one nonempty `/tmp/output.bin` (up to 512 MiB by default) and exit successfully. Package multiple results inside it if needed. No stdout or stderr logs are returned. Avoid collecting sensitive diagnostics.
 - Save the **next** batch index plus all state required to continue, such as aggregates, weights, optimizer and random generator state. Close a temporary file and publish with `os.replace("/tmp/save.tmp", "/tmp/checkpoint.bin")`. At startup validate and restore `/tmp/resume.bin` if present. A checkpoint restores application data only. Use bounded, data-only formats. Never load executable pickles.
 - On default storage limit each checkpoint to 128 MiB. The service spaces saves and accepts up to 128 publications or 2 GiB total per rental by default. Medium and large allow 4 GiB and 16 GiB total respectively. With `checkpoint_limited`, updates may be deferred or skipped. Trust only the latest confirmed `checkpoint.saved_at` and `checkpoint.sha256`. Host loss or cancellation can discard newer work.
@@ -26,7 +26,7 @@ For a worked example, see [the CLI's resumable grid calculation](https://github.
 
 ### Unreal Editor and packaged builds
 
-Ask which input is available. Keep an editable `.uproject` on the user's workstation. A Machine needs an already packaged Linux x86-64 build. Neither path installs Unreal Editor.
+Choose one path based on the input and execution location. Local Movie Render Queue uses an installed editor. Remote Movie Render Queue accepts an editable asset-only project and a private Linux editor. A packaged Linux application uses the separate hosted capture path. Never switch paths without permission.
 
 **Local Movie Render Queue (MRQ).** Planning only requires a local `.uproject`, the expected absolute executable path and asset paths. To execute, use the user's licensed editor with the plugin enabled. On macOS, point to the executable inside `UnrealEditor.app/Contents/MacOS/`. Plan either a level sequence with a preset or a saved queue. Both examples work offline without launching the editor.
 
@@ -37,7 +37,53 @@ nan gpu machines unreal editor Hall.uproject --editor /opt/UE/Engine/Binaries/Li
 
 Check the proposed arguments privately. Only append `--execute` after explicit local execution approval for a trusted editor, project, plugins, preset and output path. The editor runs outside the Machines sandbox and can overwrite files. Verify logs, frame count, dimensions and image quality independently. Stop here for local MRQ.
 
-**Hosted capture.** Check the packaged build can run offline with Vulkan, without an editor, prompts or a display. Use only a reviewed ZIP you have permission to share. Check the contents separately for credentials. Include one executable under `PROJECT/Binaries/Linux/`, its engine dependencies and cooked assets. Use no links and at most 32,768 entries and 3.5 GiB expanded. Start with a still if the build accepts `HighResShot`. This offline command prepares the launcher and project archive.
+#### Remote Movie Render Queue with a private editor
+
+Use a trusted asset-only Unreal Engine 5.9 project. An operator must configure the user's licensed Linux x86-64 editor ZIP privately for that account. The external host can read both the editor and project. Project code can also access the editor ZIP. Confirm permission to store and share each with the host and agree on a deletion deadline before staging. Never accept terms for the user, request Epic credentials or distribute the editor. This workflow excludes interactive desktops and C++ builds.
+
+**Optional offline editor preparation.** With enough space for a second ZIP, prepare a smaller copy for rendering. Use a fresh private destination. Keep the original ZIP for development.
+
+```bash
+umask 077
+nan gpu machines unreal editor-cache Linux_Unreal_Engine_5.9.0.zip --out editor-mrq.zip --json
+```
+
+This strips debug files and selected build objects. It does not upload the engine or configure access. Record the exact ZIP chosen for provisioning, its size and its SHA-256 as EDITOR_ZIP_SHA256. The reduced ZIP has its own digest. A reusable private ZIP saves an upload. Each new VM still installs it.
+
+**Project preparation.** Enable `MovieRenderPipeline` in the descriptor. Configure the map, camera cuts, sequence and preset in Unreal. Match package names exactly, including case. Set one 8-bit PNG sequence per shot under `{project_dir}/Saved/Renders`, numbered from zero. Match the dimensions, frame count and rate in the preset. `--fps` declares the expected rate without changing or measuring it. Choose one of the offline examples in a fresh private directory.
+
+```bash
+umask 077
+nan gpu machines unreal editor-pack SignalLab/SignalLab.uproject --map /Game/Hall --sequence /Game/Signal.Signal --preset /Game/Film.Film --frames 60 --width 1280 --height 720 --fps 24 --timeout 45m --out project.tar --json
+```
+
+**Several shots in one rental.** Replace the map, sequence, preset and frame flags with `--shots shots.json`. Save this example as `shots.json` outside the project. List 1 to 32 shots from the same project in playback order, using at most 64 KiB.
+
+```json
+{
+  "shots": [
+    {"map":"/Game/Hall","sequence":"/Game/Signal.Signal","preset":"/Game/Film.Film","frames":60},
+    {"queue":"/Game/Detail.Detail","frames":24}
+  ]
+}
+```
+
+```bash
+umask 077
+nan gpu machines unreal editor-pack SignalLab/SignalLab.uproject --shots shots.json --width 1280 --height 720 --fps 24 --timeout 90m --out project.tar --json
+```
+
+Each shot starts a fresh editor process sharing the installed engine and local derived data cache (DDC). All shots use the same dimensions and rate. The output joins frames in order, 0 through 83 here. The whole batch shares a 4,096-frame ceiling, a 4 GiB output limit and one timeout including shader compilation (default 45 minutes, maximum 6 hours). The rental deadline can stop it earlier. One failed shot discards the entire capture. Split expensive batches before packing.
+
+Two byte-identical PNGs in the same shot fail the entire batch, even without `--distinct`. Check for static frames and camera cuts before renting. For a deliberate hold, render one frame and extend it during editing.
+
+Exclude Source, project Plugins and credentials including Android File Server tokens. Inspect the descriptor, Config INIs, Content, generated launcher and plan. Scanning cannot find every secret. Caches are excluded by default. Only with explicit permission for a trusted private Linux UE 5.9 ProjectPak, append `--ddc SignalLab/DerivedDataCache/DDC.ddp` to either editor packing command. Use that exact project-relative location, without links. The CLI does not create the file or check engine compatibility. It can expose assets and counts toward the 4 GiB project limit. Allow local space for a snapshot and archive, and keep the project, caches, frames and result ZIP within 16 GiB of scratch space.
+
+Keep the JSON receipt private. Require `local_only: true`, review the `files` list and record `bytes`. Use `sha256` as REVIEWED_SHA256 for the project upload and `plan` as PLAN_SHA256 for verification. Keep EDITOR_ZIP_SHA256 separate. Stop here for offline work. For a hosted run skip generic packing and use the access, approval and upload steps below. Never upload the editor ZIP as a project.
+
+#### Hosted capture with a packaged build
+
+Check the packaged build can run offline with Vulkan, without an editor, prompts or a display. Use only a reviewed ZIP you have permission to share. Check the contents separately for credentials. Include one executable under `PROJECT/Binaries/Linux/`, its engine dependencies and cooked assets. Use no links and at most 32,768 entries and 3.5 GiB expanded. Start with a still if the build accepts `HighResShot`. This offline command prepares the launcher and project archive.
 
 ```bash
 nan gpu machines unreal pack BUILD.zip --width 1920 --height 1080 --out project.tar --json
@@ -59,7 +105,7 @@ nan gpu machines unreal pack BUILD.zip --mode sequence --width 1920 --height 108
 
 Plan one rental per batch. At 24 fps the example spans five seconds over five rentals. Budget for repeated startup and transfers. Check the entire batch including its manifest fits both the checkpoint and output. Each nonfinal batch produces a checkpoint ZIP containing only that batch and its manifest. Save every batch locally. Keep the same packed bytes for all continuations.
 
-All Unreal packing examples default to `medium-v1` with 1 GiB output and 256 MiB per checkpoint. For 4 GiB output and 1 GiB per checkpoint add `--storage large-v1` at pack time. Both profiles have a 4 GiB project limit and 16 GiB temporary scratch. The expanded build shares the 12 GiB RAM budget with the application. Match `--storage` on all quotes. Skip generic packing below for these archives. Save the `sha256` for upload and `plan` as `PLAN_SHA256` for verifying each batch.
+Packaged builds default to `medium-v1` with 1 GiB output and 256 MiB per checkpoint. For 4 GiB output and 1 GiB per checkpoint add `--storage large-v1` at pack time. Both profiles have a 4 GiB project limit and 16 GiB temporary scratch. The expanded build shares the 12 GiB RAM budget with the application. Match `--storage` on all quotes. Skip generic packing below for these archives. Save the `sha256` for upload and `plan` as `PLAN_SHA256` for verifying each batch.
 
 ## Check access for new hosted work
 
@@ -69,17 +115,65 @@ Follow **Establish access** in [the main skill](../SKILL.md) for CLI sign-in and
 nan gpu machines capabilities --json
 ```
 
-Require exit zero, `version: 1`, `available: true`, the default `runtime: pytorch-v1` and compatible live limits. For Blender also require `blender-4.5-v1` in `runtimes`. For Unreal require `unreal-linux-v1` in `medium_storage.runtimes` or `large_storage.runtimes` for the chosen profile. If any requirement is missing, stop before upload, quote or launch. Never substitute PyTorch for Blender or Unreal, switch accounts or change job types. Check `max_active_rentals` when present. Machines, endpoints and isolated jobs share this limit, including rentals still stopping. Availability does not guarantee inventory or credit. Existing rentals still need monitoring and release verification.
+Require exit zero, `version: 1`, `available: true`, the default `runtime: pytorch-v1` and compatible live limits. For Blender also require `blender-4.5-v1` in `runtimes`. For a packaged Unreal build require `unreal-linux-v1` in `medium_storage.runtimes` or `large_storage.runtimes` for the chosen profile. For remote MRQ require `unreal-linux-v1` in `large_storage.runtimes` and a separate `unreal_editor` object with `runtime: unreal-editor-linux-v1`, `storage: large-v1`, and `bytes` and `sha256` matching the exact privately configured editor ZIP. If any requirement is missing, stop before upload, quote or launch. Never substitute PyTorch for Blender or Unreal, switch accounts or change job types. Check `max_active_rentals` when present. Machines, endpoints and isolated jobs share this limit, including rentals still stopping. Availability does not guarantee inventory or credit. Existing rentals still need monitoring and release verification.
 
 ## Prepare offline
 
-For a custom Python or Blender project, stage just the selected files in a fresh private directory. Include a nonempty root `main.py`. Exclude secrets, private data, hidden files, links and virtual environments. Use up to 4,096 regular files and 512 MiB including tar headers. Keep each relative path within 100 ASCII bytes. Use letters, digits and underscores, with dots and hyphens allowed after the first character of each component.
+For a custom Python or Blender project, stage just the selected files in a fresh private directory. Include a nonempty root `main.py`. Exclude secrets, private data, hidden files, links and virtual environments. Use up to 4,096 regular files and, by default, 512 MiB including tar headers and padding. For up to 4 GiB, add `--storage medium-v1` or `--storage large-v1` to both pack and quote. Before a hosted transfer check the corresponding runtime in `medium_storage.runtimes` or `large_storage.runtimes`. Keep each relative path within 100 ASCII bytes. Use letters, digits and underscores, with dots and hyphens allowed after the first character of each component.
 
 ```bash
 nan gpu machines pack ./project --out project.tar --json
 ```
 
 Keep the plaintext archive private and outside the input directory. Require `local_only: true`. Review the contents of every entry in `files`, the total `bytes` and `sha256`. Report a safe summary. Stop here for offline work. An external host can read code, inputs, checkpoints and results. Get explicit permission to share this exact project before uploading, even for a price check.
+
+## Keep files between rentals
+
+Use CLI 0.2.52+ for volumes. With an older CLI, use the direct project upload below for a local archive or update the CLI to access a saved snapshot. For hosted work establish access on the intended account. Before pushing or staging, require `available: true` and `volume_storage` in the capabilities above. Check the live limits.
+
+A private snapshot holds one opaque file. It does not mount a disk in the VM or save a running process. Each member has 100 GiB separate from job storage, with up to 64 GiB per snapshot, 128 versions and eight unfinished uploads. Snapshots last up to 30 days after completion. Unfinished uploads expire after 24 hours of inactivity.
+
+`list`, `get` and `pull` require an active subscription and the necessary permissions. Keep the snapshot ID and your own copy of the file. Download anything you need before losing access or reaching `expires_at`, whichever comes first.
+
+The CLI checks the file on `push` and the server checks the project on `stage`. Both reject recognizable secrets but can miss credentials, especially inside compressed files. Inspect the original files before packing.
+
+**Save a file.** Inspect the entire file and get permission to store it externally. Keep credentials, private editor installations and sensitive data out. Choose a non-sensitive name of up to 63 ASCII letters, digits, underscores or hyphens starting with a letter or digit. For `project.tar` use the lowercase SHA-256 from the original reviewed pack as REVIEWED_SHA256. For another file, calculate its digest locally after review. Keep an independent record of the digest and size.
+
+```bash
+# Only after approval to store this exact file externally
+nan gpu machines volume push project.tar --name scene_v1 --sha256 REVIEWED_SHA256 --accept-external --json
+```
+
+Record `id` as SNAPSHOT_ID and check `bytes`, `sha256`, `complete` and `expires_at`. An identical name, size and digest reuse the unexpired snapshot without renewing it. For an interrupted upload, locate the matching version and repeat the same push with `--resume SNAPSHOT_ID` on the same account.
+
+```bash
+nan gpu machines volume list --json
+nan gpu machines volume get SNAPSHOT_ID --json
+```
+
+Require `complete: true` and matching size and digest before either recovery path. Choose one.
+
+**Retrieve locally.** Use a new path in a private directory. On Windows, choose a private folder and check its permissions before using `--resume`. Restrict access to your account. Include `--resume` from the first pull. On interruption repeat the command there to reuse complete 8 MiB parts in private `OUT.ID.part-OFFSET` files. Allow space for both parts and the final file. Verify the digest against the local record before use. On mismatch investigate and fetch afresh without `--resume`. Never extract or execute automatically.
+
+```bash
+nan gpu machines volume pull SNAPSHOT_ID --out restored.tar --resume --json
+```
+
+**Reuse a project without downloading it.** Stage only a complete snapshot of the exact canonical Machines tar produced by the packer. A standalone scene or arbitrary tar cannot be staged. Use the original reviewed pack digest, never a digest copied from remote metadata. The VM project limit remains 512 MiB by default or 4 GiB with `medium-v1` or `large-v1`. Recheck runtime and storage support. Staging uses normal project quota and requires separate permission to share the archive with the external host.
+
+```bash
+# Only after approval to share this exact project with the external host
+nan gpu machines volume stage SNAPSHOT_ID --sha256 REVIEWED_SHA256 --accept-external --json
+```
+
+If interrupted, repeat stage with `--resume PROJECT_ID` using the destination project ID from the error. Keep SNAPSHOT_ID as the source. On success verify `complete: true`, `bytes` and `sha256`. Use the returned JSON `id` as PROJECT_ID and skip directly to the quote below. The new project lasts 24 hours. Staging leaves the snapshot expiry unchanged and neither rents a GPU nor runs code.
+
+**Remove one version.** Review `volume get` and request explicit deletion approval for that exact ID, including for an unfinished upload. Never delete automatically to make room.
+
+```bash
+# Only after approval to remove this exact snapshot
+nan gpu machines volume delete SNAPSHOT_ID --confirm SNAPSHOT_ID --json
+```
 
 ## Upload and quote
 
@@ -118,8 +212,14 @@ nan gpu machines quote PROJECT_ID --minutes 120 --runtime blender-4.5-v1 --json
 nan gpu machines quote PROJECT_ID --minutes 120 --runtime unreal-linux-v1 --storage medium-v1 --json
 ```
 
+```bash
+# Private Unreal Editor, with the separate digest of the licensed Linux editor ZIP
+nan gpu machines quote PROJECT_ID --minutes 300 --runtime unreal-editor-linux-v1 --storage large-v1 --editor-sha256 EDITOR_ZIP_SHA256 --json
+```
+
+- For remote MRQ check `editor_sha256` against EDITOR_ZIP_SHA256. The minimum rental for a fresh project ranges from 173 minutes to 241 minutes for 4 GiB without a checkpoint. The API reserves 258 minutes with an additional 1 GiB checkpoint. The generated `editor-pack` launcher creates no checkpoint. Plan a new run for failed shots. Budget for editor installation, shader compilation, every shot and collection. Recheck the time available even when the quote succeeds.
 - Require the reviewed digest, exact requested `runtime` and matching storage profile in the quote. Save all three with the quote ID for recovery. Show runtime, GPU, region, duration, `expires_at`, `hourly_micros` and total ceiling `max_micros` in EUR (1,000,000 micros per EUR). Use integer micros for spending decisions.
-- The 15–480 minute service window includes staging and `collection_seconds`. Allow 780 seconds by default, 1,908 for medium and 6,516 for large. Use the actual quote to compute remaining time before staging deductions. A full 4 GiB project with a full checkpoint needs at least 109 minutes for medium or 199 for large. Add time for rendering and respect live limits. For `minutes_too_short` explain `min_minutes` and re-quote only within the user's instructions.
+- The 15–480 minute service window includes staging and `collection_seconds`. Allow 780 seconds by default, 1,908 for medium and 6,516 for large. Use the actual quote to compute remaining time before staging deductions. Outside remote MRQ, a full 4 GiB project with a full checkpoint needs at least 109 minutes for medium or 199 for large. Add time for rendering and respect live limits. For `minutes_too_short` explain `min_minutes` and re-quote only within the user's instructions.
 - The maximum also covers up to 45 minutes for startup and two for release. Costs can accrue from allocation even if the script never starts. For expired offers, changed pricing or missing capacity, report the issue. Never silently change terms.
 
 ## Start once
@@ -154,7 +254,7 @@ After a stop, including `stop_outcome_unknown`, check `get` before any retry and
 
 ## Retrieve files and recover
 
-Require `phase: done` and an `output` manifest for success. For a checkpoint download require a confirmed `checkpoint`. Download only the requested available files before their individual `expires_at`. Completed uploads, outputs and checkpoints each last 24 hours from their respective publication.
+Require `phase: done` and an `output` manifest for success. For a checkpoint download require a confirmed `checkpoint`. Download only the requested available files before their individual `expires_at`. Completed Machine project uploads, outputs and checkpoints each last 24 hours from their respective publication.
 
 ```bash
 nan gpu machines output MACHINE_ID --out result.bin --json
@@ -168,11 +268,15 @@ nan gpu machines output MACHINE_ID --out capture.zip --json
 nan gpu machines unreal verify capture.zip --plan PLAN_SHA256 --json
 ```
 
-Require `verified: true` and compare `result.json` with the requested settings. Inspect `frame.png` for a still. For the clip check frames 0–71 in one ZIP. For a sequence check `frames/%08d.png`, dimensions and continuity. Expect `start=0` then each `start` equal to the previous `next`. Stop at `next=total` with `complete: true` and confirm all earlier batches are present. Verify image quality separately and keep `engine.log` private. If interrupted before downloading the output, verify the confirmed checkpoint in place of `capture.zip` before resuming.
+For remote MRQ, use the saved `plan` from `editor-pack`. If lost, repeat packing with the same CLI version, unchanged inputs and options, and a fresh output path. Trust the reconstructed plan only if the archive SHA-256 still matches the upload. A stopped rental can return a diagnostic ZIP with `captured: false`. Review the bounded hints privately. A retry requires fresh spending approval. There is no mid-batch MRQ resume.
+
+Require `verified: true`, `captured: true` and `complete: true` for the full MRQ capture. Check frame counts, dimensions, order and quality. Add `--distinct` to verification if all frames should differ. It checks decoded pixels across the entire capture. For intentionally repeated shots, omit it and check uniqueness within each shot instead. Use `engine.log` timings to diagnose installation and shot execution. Report the settled charge from the service.
+
+For packaged builds require `verified: true` and compare `result.json` with the requested settings. Inspect `frame.png` for a still. For the clip check frames 0–71 in one ZIP. For a sequence check `frames/%08d.png`, dimensions and continuity. Expect `start=0` then each `start` equal to the previous `next`. Stop at `next=total` with `complete: true` and confirm all earlier batches are present. Verify image quality separately and keep `engine.log` private. If interrupted before downloading the output, verify the confirmed checkpoint in place of `capture.zip` before resuming.
 
 Use new private destinations. The CLI checks size and SHA-256. Treat results as untrusted data. Do not execute them. Report the verified file, digest, expiry and settled charge. If the run failed, diagnose from the failure code and check saved progress before proposing another rental.
 
-For a stopped or failed machine with an unexpired confirmed checkpoint, use the same project SHA-256 and runtime as the original quote. Both project and checkpoint need more than `max(180, minutes + 60)` minutes of validity left at quote and start. If necessary, obtain permission to re-upload the identical archive. Run the new-work checks above first. Choose only the matching command. If the service rejects the checkpoint, stop and report the incompatibility.
+For a checkpoint-aware program or packaged sequence on a stopped or failed machine with an unexpired confirmed checkpoint, use the same project SHA-256 and runtime as the original quote. Both project and checkpoint need more than `max(180, minutes + 60)` minutes of validity left at quote and start. If necessary, obtain permission to re-upload the identical archive. Run the new-work checks above first. Choose only the matching command. If the service rejects the checkpoint, stop and report the incompatibility.
 
 ```bash
 # PyTorch

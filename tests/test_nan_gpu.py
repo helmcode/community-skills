@@ -104,7 +104,7 @@ class API(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(json.dumps(response).encode())
 
-    do_POST = do_GET = do_DELETE = request_gpu
+    do_POST = do_GET = do_DELETE = do_PUT = request_gpu
 
 
 class AgentGuide(unittest.TestCase):
@@ -607,12 +607,73 @@ class MachineGuide(unittest.TestCase):
                      "3.5 GiB", "256 MiB", "16 GiB", "-NaNStartFrame", "-NaNOutputDir", "%08d.png"):
             self.assertIn(term, before_upload)
         commands = [c for c in machine_examples() if c[3] == "unreal"]
-        self.assertCountEqual([c[4] for c in commands], ["editor", "editor", "pack", "pack", "pack", "verify"])
+        self.assertCountEqual([c[4] for c in commands], [
+            "editor", "editor", "editor-cache", "editor-pack", "editor-pack", "pack", "pack", "pack", "verify"])
         self.assertTrue(all("--execute" not in c for c in commands))
         self.assertIn("nan gpu machines unreal verify capture.zip --plan PLAN_SHA256 --json", guide)
         self.assertIn("result.json", guide)
         self.assertIn("frame.png", guide)
         self.assertLess(guide.index("nan gpu machines unreal verify"), guide.index("--resume MACHINE_ID"))
+
+    def test_private_editor_discovery_and_consent(self):
+        skill = SKILL.read_text()
+        self.assertIn("remote", skill.split("---")[1])
+        guide = (SKILL.parent / "references/machines.md").read_text()
+        for doc in (guide, skill, (SKILL.parents[2] / "README.md").read_text()):
+            self.assertIn("0.2.50", doc)
+        self.assertNotIn("A Machine needs an already packaged", guide)
+        before_upload = guide.split("nan gpu machines upload ", 1)[0]
+        for term in ("unreal_editor", "unreal-editor-linux-v1", "licensed", "Linux x86-64",
+                     "MovieRenderPipeline", "Saved/Renders", "external host", "deletion",
+                     "--ddc SignalLab/DerivedDataCache/DDC.ddp", "4,096", "64 KiB"):
+            self.assertIn(term, before_upload)
+        for term in ("--distinct", "captured: false", "editor_sha256", "PLAN_SHA256", "engine.log"):
+            self.assertIn(term, guide)
+
+    def test_duplicate_pngs_abort_mrq_before_optional_verification(self):
+        guide = (SKILL.parent / "references/machines.md").read_text()
+        before_quote = guide.split("nan gpu machines quote ", 1)[0]
+        self.assertRegex(before_quote, r"byte-identical PNGs.*same shot.*batch.*without `--distinct`")
+
+    def test_volume_access_and_transfer_warnings(self):
+        guide = (SKILL.parent / "references/machines.md").read_text()
+        volumes = guide.partition("## Keep files between rentals")[2].split("\n## ", 1)[0]
+        before_push = volumes.split("nan gpu machines volume push ", 1)[0]
+        for doc in (before_push, SKILL.read_text(), (SKILL.parents[2] / "README.md").read_text()):
+            self.assertIn("0.2.52+", doc)
+        for term in ("active subscription", "permissions", "`list`", "`get`", "`pull`", "up to 30 days",
+                     "own copy", "before losing", "`push`", "`stage`", "recognizable secrets", "can miss"):
+            self.assertIn(term, before_push)
+        self.assertNotIn("does not scan the contents", volumes)
+        self.assertRegex(volumes.split("nan gpu machines volume pull ", 1)[0], r"Windows.*private.*permissions")
+
+    def test_editor_rental_windows(self):
+        guide = (SKILL.parent / "references/machines.md").read_text()
+        self.assertIn("241 minutes for 4 GiB without a checkpoint", guide)
+        self.assertIn("258 minutes with an additional 1 GiB checkpoint", guide)
+
+    def test_volume_snapshot_limits_and_approval(self):
+        skill = SKILL.read_text()
+        self.assertIn("volume snapshots", skill.split("---")[1])
+        self.assertIn("volume snapshots", skill.split("---")[2].partition("references/machines.md")[0])
+        guide = (SKILL.parent / "references/machines.md").read_text()
+        volumes = guide.partition("## Keep files between rentals")[2].split("\n## ", 1)[0]
+        for term in ("volume_storage", "100 GiB", "64 GiB", "128 versions", "eight unfinished",
+                     "30 days", "24 hours of inactivity", "8 MiB", "512 MiB", "4 GiB",
+                     "medium-v1", "large-v1", "original reviewed pack", "complete: true",
+                     "destination project", "external host", "without downloading", "does not mount"):
+            self.assertIn(term, volumes)
+        self.assertLess(volumes.index("volume_storage"), volumes.index("volume push"))
+        commands = [c[4:] for c in machine_examples() if c[3] == "volume"]
+        self.assertCountEqual([c[0] for c in commands], ["push", "list", "get", "pull", "stage", "delete"])
+        for c in commands:
+            if c[0] in ("push", "stage"):
+                self.assertIn("--accept-external", c)
+                self.assertEqual(c[c.index("--sha256") + 1], "REVIEWED_SHA256")
+            if c[0] == "delete":
+                self.assertEqual(c, ["delete", "SNAPSHOT_ID", "--confirm", "SNAPSHOT_ID", "--json"])
+        self.assertIn("--resume SNAPSHOT_ID", volumes)
+        self.assertIn("--resume PROJECT_ID", volumes)
 
     def test_blender_discovery_and_preflight(self):
         skill = SKILL.read_text()
@@ -642,12 +703,13 @@ class MachineGuide(unittest.TestCase):
             example = block.split("```", 1)[0].strip().splitlines()
             for line in example:
                 if line.startswith(("nan gpu machines upload ", "nan gpu machines start ",
-                                    "nan gpu machines stop ")):
+                                    "nan gpu machines stop ", "nan gpu machines volume push ",
+                                    "nan gpu machines volume stage ", "nan gpu machines volume delete ")):
                     self.assertEqual(len(example), 2)
                     self.assertTrue(example[0].startswith("# Only after"))
         self.assertEqual({cmd[3] for cmd in machine_examples()}, {
             "capabilities", "pack", "upload", "quote", "start", "list",
-            "get", "wait", "stop", "checkpoint", "output", "unreal",
+            "get", "wait", "stop", "checkpoint", "output", "unreal", "volume",
         })
 
 
@@ -667,6 +729,101 @@ class MachineExamples(CLIHarness):
             asset = cmd[cmd.index("--queue" if "--queue" in cmd else "--preset") + 1]
             self.assertIn("-MoviePipelineConfig=" + asset, plan["argv"])
         self.assertFalse(self.server.calls)
+
+    def test_private_editor_cache_and_packing_stay_offline(self):
+        commands = machine_examples()
+        cache, = [c for c in commands if c[3:5] == ["unreal", "editor-cache"]]
+        with zipfile.ZipFile(self.home / cache[5], "w") as archive:
+            archive.writestr("Engine/Build/Build.version", '{"MajorVersion":5,"MinorVersion":9}')
+            archive.writestr("Engine/Binaries/Linux/UnrealEditor",
+                             b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\x00")
+            archive.writestr("Engine/Binaries/Linux/UnrealEditor.debug", "symbols")
+        result = self.invoke(cache)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = json.loads(result.stdout)
+        self.assertTrue(receipt["local_only"])
+        self.assertEqual(receipt["skipped_entries"], 1)
+        reduced = self.home / cache[cache.index("--out") + 1]
+        self.assertEqual(receipt["sha256"], hashlib.sha256(reduced.read_bytes()).hexdigest())
+
+        guide = (SKILL.parent / "references/machines.md").read_text()
+        shots = guide.partition("`--shots shots.json`")[2].split("```json\n", 1)[1].split("```", 1)[0]
+        (self.home / "shots.json").write_text(shots)
+        project = self.home / "SignalLab"
+        (project / "Content").mkdir(parents=True)
+        (project / "SignalLab.uproject").write_text(json.dumps({
+            "FileVersion": 3, "EngineAssociation": "5.9",
+            "Plugins": [{"Name": "MovieRenderPipeline", "Enabled": True}],
+        }))
+        for asset in ("Hall.umap", "Signal.uasset", "Film.uasset", "Detail.uasset"):
+            (project / "Content" / asset).write_bytes(b"fixture")
+        ddc = project / "DerivedDataCache/DDC.ddp"
+        ddc.parent.mkdir()
+        ddc.write_bytes(b"private")
+        packs = [c for c in commands if c[3:5] == ["unreal", "editor-pack"]]
+        self.assertCountEqual(["--shots" in cmd for cmd in packs], [False, True])
+        for cmd in packs:
+            batch = "--shots" in cmd
+            if batch:
+                cmd = cmd + ["--ddc", str(ddc.relative_to(self.home))]
+            result = self.invoke(cmd)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            manifest = json.loads(result.stdout)
+            self.assertTrue(manifest["local_only"])
+            tar = self.home / cmd[cmd.index("--out") + 1]
+            self.assertEqual(manifest["sha256"], hashlib.sha256(tar.read_bytes()).hexdigest())
+            self.assertEqual("DerivedDataCache/DDC.ddp" in manifest["files"], batch)
+            with tarfile.open(tar) as bundle:
+                plan = bundle.extractfile("render.json").read()
+            self.assertEqual(manifest["plan"], hashlib.sha256(plan).hexdigest())
+            settings = json.loads(plan)
+            self.assertEqual(settings["storage"], "large-v1")
+            self.assertEqual(settings["total"], 84 if batch else 60)
+            self.assertEqual(settings["timeout_seconds"], 5400 if batch else 2700)
+            if batch:
+                self.assertEqual([x["frames"] for x in settings["shots"]], [60, 24])
+            tar.unlink()
+        self.assertFalse(self.server.calls)
+
+    def test_private_editor_quote_checks_engine_before_post(self):
+        runtime = "unreal-editor-linux-v1"
+        cmd, = [c for c in machine_examples() if c[3] == "quote" and runtime in c]
+        editor = "b" * 64
+        argv = [{"PROJECT_ID": ID, "EDITOR_ZIP_SHA256": editor}.get(arg, arg) for arg in cmd]
+        expected = {"project_id": ID, "storage": "large-v1", "runtime": runtime,
+                    "minutes": 300, "editor_sha256": editor}
+        caps = {"version": 1, "available": True, "runtime": "pytorch-v1",
+                "min_minutes": 15, "max_minutes": 480, "part_bytes": 8 << 20,
+                "project_bytes": 512 << 20, "output_bytes": 512 << 20,
+                "checkpoint_bytes": 128 << 20,
+                "large_storage": {"storage": "large-v1", "runtimes": ["unreal-linux-v1"],
+                                  "project_bytes": 4 << 30, "output_bytes": 4 << 30,
+                                  "checkpoint_bytes": 1 << 30, "scratch_bytes": 16 << 30,
+                                  "checkpoint_total_bytes": 16 << 30, "collection_seconds": 6516}}
+        quote = {"quote_id": ID, "runtime": runtime, "storage": "large-v1", "editor_sha256": editor,
+                 "sha256": "a" * 64, "minutes": 300, "collection_seconds": 6516,
+                 "gpu": "RTX 4090", "region": "Europe", "hourly_micros": 600000,
+                 "max_micros": 3470000, "expires_at": "2099-01-01T00:00:00Z"}
+        self.server.route = lambda path, _: caps if path.endswith("/capabilities") else quote
+        for digest in (None, "c" * 64, editor):
+            if digest:
+                caps["unreal_editor"] = {"runtime": runtime, "storage": "large-v1",
+                                         "bytes": 1000000, "sha256": digest}
+            result = self.invoke(argv)
+            if digest != editor:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual([path for path, _ in self.server.calls], ["/api/gpu/machines/capabilities"])
+            else:
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout), quote)
+                self.assertEqual([path for path, _ in self.server.calls],
+                                 ["/api/gpu/machines/capabilities", "/api/gpu/machines/quote"])
+                self.assertEqual(json.loads(self.server.calls[-1][1]), expected)
+            self.server.calls.clear()
+        quote["editor_sha256"] = "d" * 64
+        self.assertNotEqual(self.invoke(argv).returncode, 0)
+        self.assertEqual([path for path, _ in self.server.calls],
+                         ["/api/gpu/machines/capabilities", "/api/gpu/machines/quote"])
 
     def test_unreal_pack_is_offline_and_pins_the_plan(self):
         with zipfile.ZipFile(self.home / "BUILD.zip", "w") as build:
@@ -767,11 +924,55 @@ class MachineExamples(CLIHarness):
             self.assertTrue(all(path.endswith("/machines/quote") for path, _ in self.server.calls))
             self.server.calls.clear()
 
+    def supports_volumes(self):
+        return "volume" in self.invoke(["nan", "gpu", "machines", "--help"]).stdout.split()
+
+    def test_stage_reviewed_archive_without_download_or_rental(self):
+        if not self.supports_volumes():
+            self.skipTest("local CLI predates volume snapshots")
+        project_id = "8c20d5b9-4add-4716-834b-eaab7f39a908"
+        root = "/api/gpu/machines"
+        snapshot_path = f"{root}/volumes/{ID}"
+        project_path = f"{root}/projects/{project_id}"
+        sha = "a" * 64
+        caps = {"version": 1, "available": True, "runtime": "pytorch-v1", "min_minutes": 15,
+                "max_minutes": 480, "part_bytes": 8 << 20, "project_bytes": 512 << 20,
+                "output_bytes": 512 << 20, "checkpoint_bytes": 128 << 20,
+                "volume_storage": {"snapshot_bytes": 64 << 30, "total_bytes": 100 << 30,
+                                   "part_bytes": 8 << 20, "retention_days": 30}}
+        project = {"id": project_id, "bytes": 2048, "uploaded_bytes": 0, "sha256": sha, "complete": False}
+        snapshot = dict(project, name="Scene", id=ID, uploaded_bytes=2048, complete=True,
+                        expires_at="2099-01-01T10:00:00Z")
+        final = dict(project, uploaded_bytes=2048, complete=True)
+        replies = {root + "/capabilities": caps, snapshot_path: snapshot,
+                   root + "/projects": project, project_path: project,
+                   snapshot_path + "/projects/" + project_id + "/parts/0": dict(project, uploaded_bytes=2048),
+                   project_path + "/finish": final}
+        self.server.route = lambda path, _: replies.get(path, {})
+        stage, = [c for c in machine_examples() if c[3:5] == ["volume", "stage"]]
+        argv = [{"SNAPSHOT_ID": ID, "REVIEWED_SHA256": sha}.get(arg, arg) for arg in stage]
+        for resume in ([], ["--resume", project_id]):
+            self.server.calls.clear()
+            result = self.invoke(argv + resume)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), final)
+            self.assertEqual([path for path, _ in self.server.calls], [
+                root + "/capabilities", snapshot_path, project_path if resume else root + "/projects",
+                snapshot_path + "/projects/" + project_id + "/parts/0", project_path + "/finish"])
+            self.assertEqual(self.server.calls[-2][1], b"")
+        self.server.calls.clear()
+        snapshot["sha256"] = "b" * 64
+        self.assertNotEqual(self.invoke(argv).returncode, 0)
+        self.assertEqual([path for path, _ in self.server.calls], [root + "/capabilities", snapshot_path])
+
     def test_guide_commands(self):
+        volumes = self.supports_volumes()
         for cmd in machine_examples():
+            if cmd[3] == "volume" and not volumes:
+                continue
             self.assertIn("--json", cmd)
             with self.subTest(command=cmd[3]):
-                help_text = self.invoke((cmd[:5] if cmd[3] == "unreal" else cmd[:4]) + ["--help"])
+                help_text = self.invoke((cmd[:5] if cmd[3] in ("unreal", "volume") else cmd[:4]) + ["--help"])
                 self.assertEqual(help_text.returncode, 0, help_text.stderr)
                 for flag in (arg for arg in cmd if arg.startswith("--")):
                     self.assertIn(flag, help_text.stdout)
