@@ -621,9 +621,75 @@ def machine_examples():
 
 
 SESSION_GUIDE = SKILL.parent / "references/machine-sessions.md"
+MACHINE_GUIDE = SKILL.parent / "references/machines.md"
+
+
+def machine_caps():
+    return {"version": 1, "available": True, "runtime": "pytorch-v1", "min_minutes": 15,
+            "max_minutes": 480, "part_bytes": 8 << 20, "project_bytes": 512 << 20,
+            "output_bytes": 512 << 20, "checkpoint_bytes": 128 << 20, "alternate_host": True,
+            "sessions": {"version": 1, "available": True, "runtimes": ["pytorch-v1"],
+                         "snapshot_bytes": 128 << 20, "retention_days": 30, "idle_seconds": 900,
+                         "quick_idle_seconds": 600, "capture_reserve_seconds": 840}}
 
 
 class SessionGuide(unittest.TestCase):
+    def test_one_work_plan_has_boundaries_before_upload(self):
+        machines = MACHINE_GUIDE.read_text()
+        plan = machines.split("nan gpu machines upload ", 1)[0].partition("## Approve one work plan")[2].split("\n## ", 1)[0]
+        for term in ("one approval", "preparation", "external host", "reviewed archive", "scripts",
+                     "monitor", "pause", "download", "verify", "GPU", "region", "runtime", "duration",
+                     "hourly", "maximum", "new spending", "scope", "deletion", "editor", "discard",
+                     "both hosts", "Do not ask again"):
+            self.assertIn(term, plan)
+        for guide in (SKILL.read_text(), SESSION_GUIDE.read_text()):
+            self.assertIn("machines.md#approve-one-work-plan", guide)
+        for doc in (SKILL.read_text(), (SKILL.parents[2] / "README.md").read_text(),
+                    SESSION_GUIDE.read_text(), machines):
+            self.assertIn("0.2.57", doc)
+            self.assertNotIn("separately from approving a rental", doc)
+            self.assertNotIn("Obtain separate permission to share the exact reviewed archive", doc)
+        sessions = SESSION_GUIDE.read_text()
+        self.assertIn("fresh spending approval", sessions.split("--resume SESSION_ID")[1])
+        self.assertIn("discard unsaved changes", sessions)
+
+    def test_opt_in_changes_just_one_host_before_purchase(self):
+        for doc, prefix in ((MACHINE_GUIDE, "nan gpu machines "), (SESSION_GUIDE, "nan gpu machines sessions ")):
+            guide = doc.read_text()
+            before, after = guide.split(prefix + "start QUOTE_ID ")
+            for term in ("--alternate-host", "alternate_host=true", "before purchase", "one immediate",
+                         "GPU model", "region", "runtime", "duration", "VRAM", "storage", "price"):
+                self.assertIn(term, before)
+            self.assertIn("start_outcome_unknown", after)
+            self.assertIn("host choice", after)
+            self.assertRegex(after, r"start_options_conflict.*stop.*list")
+            self.assertIn("alternate_host_unavailable", before)
+            self.assertNotIn("--alternate-host", after.splitlines()[0])
+
+    def test_expiry_only_before_a_confirmed_purchase_attempt(self):
+        for doc, prefix in ((MACHINE_GUIDE, "nan gpu machines "), (SESSION_GUIDE, "nan gpu machines sessions ")):
+            before = doc.read_text().split(prefix + "start QUOTE_ID ")[0]
+            policy = before.partition("**If approval takes longer than the quote.**")[2].split("\n\n")[0]
+            for term in ("2 minutes", "expires_at", "no start was sent", "quote_expired",
+                         "one fresh quote", "without asking again", "GPU model", "region",
+                         "storage", "runtime", "duration", "SHA-256", "hourly_micros",
+                         "max_micros", "start_outcome_unknown", "start_options_conflict",
+                         "no match", "stop", "Never"):
+                self.assertIn(term, policy)
+            self.assertNotIn("covering this quote", before)
+        self.assertIn("same session ID on resume", SESSION_GUIDE.read_text())
+
+    def test_idle_deadline_and_completion_choice(self):
+        guide = SESSION_GUIDE.read_text()
+        before, after = guide.split("nan gpu machines sessions start QUOTE_ID ")
+        for term in ("sessions.quick_idle_seconds=600", "10 minutes", "15 minutes", "resume"):
+            self.assertIn(term, before)
+        self.assertIn("quick_idle_unavailable", before)
+        self.assertIn("idle_seconds", after)
+        completion = after.split("nan gpu machines sessions result ")[1].split("nan gpu machines sessions pause ")[0]
+        for term in ("continue", "pause", "billable", "10 minutes", "keepalive"):
+            self.assertIn(term, completion)
+
     def test_reclaim_only_the_confirmed_session_snapshot(self):
         guide = SESSION_GUIDE.read_text()
         self.assertNotIn("Only resume uses the session ID", guide)
@@ -666,6 +732,54 @@ class SessionGuide(unittest.TestCase):
 
 
 class SessionExamples(CLIHarness):
+    def quick_cli(self):
+        version = subprocess.check_output([self.binary, "--version"], env=self.environment(),
+                                          cwd=self.home, text=True, timeout=5).split()[1]
+        return tuple(map(int, version.split("-")[0].split("."))) >= (0, 2, 57)
+
+    def test_alternate_host_is_a_single_explicit_opt_in(self):
+        root = "/api/gpu/machines"
+        session = "06355b4b-7f6d-46c5-bce1-69c3d72759f2"
+        rental = "444e8858-5869-47ea-87ae-cb7c602cb4db"
+        args = {"QUOTE_ID": ID, "APPROVED_MICROS": "1070000", "RENTAL_MAX": "1070000",
+                "SESSION_LIMIT": "3000000"}
+        for doc, path, prefix in ((MACHINE_GUIDE, root, "nan gpu machines "),
+                                  (SESSION_GUIDE, root + "/sessions", "nan gpu machines sessions ")):
+            with self.subTest(path=path):
+                guide = doc.read_text()
+                line, = [line for line in guide.splitlines() if line.startswith(prefix + "start ")]
+                self.assertIn("append `--alternate-host`", guide)
+                cmd = [args.get(arg, arg) for arg in shlex.split(line)] + ["--alternate-host"]
+                payload = {"quote_id": ID, "max_micros": 1070000, "alternate_host": True}
+                if doc == SESSION_GUIDE:
+                    payload.update(limit_micros=3000000, idle_seconds=600)
+                    reply = dict(session_id=session, rental_id=rental, quote_id=ID, max_micros=1070000,
+                                 limit_micros=3000000, idle_seconds=600)
+                else:
+                    reply = dict(id=rental, project_id=session, quote_id=ID, sha256="a" * 64, minutes=60,
+                                 gpu="RTX 4090", region="Europe", status="ready", phase="running",
+                                 cost_micros=100, max_micros=1070000, failure_code="")
+                caps = machine_caps()
+                self.server.route = lambda url, _: caps if url == root + "/capabilities" else reply
+                self.server.calls.clear()
+                result = self.invoke(cmd)
+                if not self.quick_cli():
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(self.server.calls, [])
+                    continue
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual([(url, json.loads(body or "null")) for url, body in self.server.calls],
+                                 [(root + "/capabilities", None), (path + "/start", payload)])
+                del caps["alternate_host"]
+                self.server.calls.clear()
+                self.assertNotEqual(self.invoke(cmd).returncode, 0)
+                self.assertEqual(self.server.calls, [(root + "/capabilities", b"")])
+                if doc == SESSION_GUIDE:
+                    del caps["sessions"]["quick_idle_seconds"]
+                    self.server.calls.clear()
+                    self.assertNotEqual(self.invoke(cmd[:-1]).returncode, 0)
+                    self.assertEqual(self.server.calls, [(root + "/capabilities", b"")])
+
     def test_delegate_pause_download_and_quote_resume(self):
         if "sessions" not in self.invoke(["nan", "gpu", "machines", "--help"]).stdout.split():
             self.skipTest("local CLI predates reusable sessions")
@@ -686,34 +800,45 @@ class SessionExamples(CLIHarness):
                     and (flag is None or flag in c)]
             examples.remove(cmd)
             self.server.calls.clear()
-            self.server.route = lambda url, _: reply if url == path else (parts or {}).get(url, {})
+            preflight = action == "sessions start" and quick
+            responses = {root + "/capabilities": caps, path: reply, **(parts or {})}
+            self.server.route = lambda url, _: responses.get(url, {})
             result = self.invoke(cmd)
             self.assertEqual(result.returncode, 0, (cmd, result.stderr))
+            if preflight:
+                self.assertEqual(self.server.calls.pop(0), (root + "/capabilities", b""))
             self.assertEqual([url for url, _ in self.server.calls], [path, *(parts or {})])
             self.assertEqual(json.loads(self.server.calls[0][1] or "null"), payload)
             return json.loads(result.stdout)
 
-        caps = {"version": 1, "available": True, "runtime": "pytorch-v1", "min_minutes": 15,
-                "max_minutes": 480, "part_bytes": 8 << 20, "project_bytes": 512 << 20,
-                "output_bytes": 512 << 20, "checkpoint_bytes": 128 << 20,
-                "sessions": {"version": 1, "available": True, "runtimes": ["pytorch-v1"],
-                             "snapshot_bytes": 128 << 20, "retention_days": 30, "idle_seconds": 900,
-                             "capture_reserve_seconds": 840}}
-        self.assertTrue(run("capabilities", root + "/capabilities", caps)["sessions"]["available"])
+        caps = machine_caps()
+        quick = self.quick_cli()
+        seen = run("capabilities", root + "/capabilities", caps)
+        self.assertTrue(seen["sessions"]["available"])
+        if quick:
+            self.assertEqual(seen["sessions"]["quick_idle_seconds"], 600)
+            self.assertTrue(seen["alternate_host"])
         terms = {"runtime": "pytorch-v1", "minutes": 60}
         quote = dict(terms, session_id=session, quote_id=ID, sha256="a" * 64, collection_seconds=840,
                      gpu="RTX 4090", region="Europe", hourly_micros=600000, max_micros=1070000,
                      expires_at="2099-01-01T10:00:00Z")
         run("sessions quote", base + "/quote", quote, dict(terms, project_id=project), "--project")
         approval = {"quote_id": ID, "max_micros": 1070000, "limit_micros": 3000000}
+        if quick:
+            approval["idle_seconds"] = 600
         started = dict(approval, session_id=session, rental_id=rental)
-        run("sessions start", base + "/start", started, approval)
+        accepted = run("sessions start", base + "/start", started, approval)
+        if quick:
+            self.assertEqual(accepted["idle_seconds"], 600)
         view = dict(started, runtime="pytorch-v1", gpu="RTX 4090", region="Europe", state="ready",
                     phase="idle", pause_pending=False, created_at="2099-01-01T10:00:00Z",
                     hourly_micros=600000, held_micros=1070000, cost_micros=100000,
                     remaining_micros=1930000, snapshot_bytes=0, resumable=False)
-        run("sessions list", base, {"rentals": [view]})
-        run("sessions get", current, view)
+        listed = run("sessions list", base, {"rentals": [view]})
+        observed = run("sessions get", current, view)
+        if quick:
+            self.assertEqual(listed["rentals"][0]["idle_seconds"], 600)
+            self.assertEqual(observed["idle_seconds"], 600)
         run("sessions wait", current, view, flag="idle")
         script = self.home / "step.sh"
         script.write_text("cd /tmp/project && python3 main.py\n")

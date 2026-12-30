@@ -26,7 +26,11 @@ For longer projects, [GPU Machines](skills/nan-gpu/references/machines.md) keeps
 
 > Use nan-gpu to prepare two shots from my editable SignalLab project for one remote Movie Render Queue rental. Stay offline. Show me which assets and caches would leave my computer, how to verify each shot and what happens if one fails. Do not execute, upload or rent.
 
-For a hosted run, ask the agent to check `nan gpu machines capabilities --json` first. Approve sharing the reviewed files separately from approving a rental. Keep the machine ID to reconnect.
+For a hosted run, ask the agent to check `nan gpu machines capabilities --json` first. You can [approve one work plan](skills/nan-gpu/references/machines.md#approve-one-work-plan) covering the reviewed files shared with an external host, one rental on your terms, the commands to run and the results to save and download. Keep the machine or rental ID to reconnect.
+
+With CLI 0.2.57+, [reusable sessions](skills/nan-gpu/references/machine-sessions.md) start a pause after 10 idle minutes. Idle time and saving can cost money. You can also authorize one immediate switch to a matching host before purchase if the quoted host disappears. For example, after reviewing the project and scripts you could ask the agent to do the following.
+
+> Run the two reviewed Blender steps in one session. You may share this archive and both scripts with the external GPU host. Show me the GPU, region, duration and spending limits together before renting. Include the option to try one matching host at the same price if this one disappears. Once approved, run both steps, pause, verify release and download my results.
 
 ### 1. Set up the CLI
 

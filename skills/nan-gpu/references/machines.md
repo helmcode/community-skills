@@ -26,7 +26,7 @@ For a worked example, see [the CLI's resumable grid calculation](https://github.
    ```
 
 3. In `render.py`, set the Cycles preferences to CUDA, call `refresh_devices()`, enable only CUDA devices and fail if none are available. Set `scene.render.engine = "CYCLES"` and `scene.cycles.device = "GPU"`. Render explicitly with `bpy.ops.render.render(write_still=True)` to a known path in `/tmp`. Reject a cancelled render or missing image. See the [GPU Machines example](https://nan.builders/docs/dedicated-gpu-machines) for setup when online.
-4. Include the frame, selected CUDA device, Blender version and timing in a bounded archive at `/tmp/output.bin`. After download, verify completion, GPU, frame IDs, dimensions and image quality before estimating a sequence. Budget for setup, transfers and collection. For long renders, split frames into batches that fit the file limits and checkpoint completed frames with their IDs. Repack and obtain separate upload and spending approvals when switching from a test project to a full sequence. Resume by skipping only verified frames.
+4. Include the frame, selected CUDA device, Blender version and timing in a bounded archive at `/tmp/output.bin`. After download, verify completion, GPU, frame IDs, dimensions and image quality before estimating a sequence. Budget for setup, transfers and collection. For long renders, split frames into batches that fit the file limits and checkpoint completed frames with their IDs. Switching from a test project to a full sequence changes scope. Repack and confirm the new transfer and spending plan. Resume by skipping only verified frames.
 
 ### Unreal Editor and packaged builds
 
@@ -131,6 +131,18 @@ nan gpu machines pack ./project --out project.tar --json
 
 Keep the plaintext archive private and outside the input directory. Require `local_only: true`. Review the contents of every entry in `files`, the total `bytes` and `sha256`. Report a safe summary. Stop here for offline work. An external host can read code, inputs, checkpoints and results. Get explicit permission to share this exact project before uploading, even for a price check.
 
+## Approve one work plan
+
+For a standalone Machine or a session, ask only for missing decisions and record them privately. From local preparation to result verification, one approval can cover the entire plan.
+
+- Prepare and inspect the requested files locally. Identify the project by digest and describe what will leave the device. Require explicit permission to share the exact reviewed archive and scripts with an external host before any upload, even for a price check. For an alternate placement, permission must cover either of the two possible hosts. If sharing is restricted to one, omit the flag.
+- Start one rental on the approved account. Specify GPU model, region, runtime, storage, duration, hourly price ceiling and maximum total in EUR. For a session include its fixed spending limit, idle policy and when to pause. Offer the optional host change below as part of this decision.
+- Run the agreed steps, monitor progress, pause the session with a save if requested, check release, download the requested results and verify them. Do not ask again for steps already covered.
+
+If the user explicitly authorized all these terms in advance, compare the live quote with the recorded plan and start promptly only if it matches and stays within both caps. Otherwise ask for the missing terms together before spending. A budget alone never authorizes sharing files or starting a rental.
+
+Get fresh explicit approval for new spending including a resume, changed terms or scope, new files or scripts, deletion or a stop that could discard unsaved work. Keep editor, cache, storage and local execution permissions separate. Never infer them from a rental approval. If using the alternate host option for a private editor, confirm the editor license and file sharing permission cover both hosts before enabling it.
+
 ## Keep files between rentals
 
 Use CLI 0.2.52+ for volumes. With an older CLI, use the direct project upload below for a local archive or update the CLI to access a saved snapshot. For hosted work establish access on the intended account. Before pushing or staging, require `available: true` and `volume_storage` in the capabilities above. Check the live limits.
@@ -163,7 +175,7 @@ Require `complete: true` and matching size and digest before either recovery pat
 nan gpu machines volume pull SNAPSHOT_ID --out restored.tar --resume --json
 ```
 
-**Reuse a project without downloading it.** Stage only a complete snapshot of the exact canonical Machines tar produced by the packer. A standalone scene or arbitrary tar cannot be staged. Use the original reviewed pack digest, never a digest copied from remote metadata. The VM project limit remains 512 MiB by default or 4 GiB with `medium-v1` or `large-v1`. Recheck runtime and storage support. Staging uses normal project quota and requires separate permission to share the archive with the external host.
+**Reuse a project without downloading it.** Stage only a complete snapshot of the exact canonical Machines tar produced by the packer. A standalone scene or arbitrary tar cannot be staged. Use the original reviewed pack digest, never a digest copied from remote metadata. The VM project limit remains 512 MiB by default or 4 GiB with `medium-v1` or `large-v1`. Recheck runtime and storage support. Staging uses normal project quota. Verify the plan explicitly permits sharing this archive with the external host even if the user already approved storing it.
 
 ```bash
 # Only after approval to share this exact project with the external host
@@ -224,18 +236,22 @@ nan gpu machines quote PROJECT_ID --minutes 300 --runtime unreal-editor-linux-v1
 - For remote MRQ check `editor_sha256` against EDITOR_ZIP_SHA256. The minimum rental for a fresh project ranges from 173 minutes to 241 minutes for 4 GiB without a checkpoint. The API reserves 258 minutes with an additional 1 GiB checkpoint. The generated `editor-pack` launcher creates no checkpoint. Plan a new run for failed shots. Budget for editor installation, shader compilation, every shot and collection. Recheck the time available even when the quote succeeds.
 - Require the reviewed digest, exact requested `runtime` and matching storage profile in the quote. Save all three with the quote ID for recovery. Show runtime, GPU, region, duration, `expires_at`, `hourly_micros` and total ceiling `max_micros` in EUR (1,000,000 micros per EUR). Use integer micros for spending decisions.
 - The 15–480 minute service window includes staging and `collection_seconds`. Allow 780 seconds by default, 1,908 for medium and 6,516 for large. Use the actual quote to compute remaining time before staging deductions. Outside remote MRQ, a full 4 GiB project with a full checkpoint needs at least 109 minutes for medium or 199 for large. Add time for rendering and respect live limits. For `minutes_too_short` explain `min_minutes` and re-quote only within the user's instructions.
-- The maximum also covers up to 45 minutes for startup and two for release. Costs can accrue from allocation even if the script never starts. For expired offers, changed pricing or missing capacity, report the issue. Never silently change terms.
+- The maximum also covers up to 45 minutes for startup and two for release. Costs can accrue from allocation even if the script never starts. For missing capacity or a higher price than authorized, stop and report the issue. Handle expiry as described below.
 
 ## Start once
 
-Get explicit approval for this quote, workload, duration and maximum. Record the quote ID and approved integer cap privately before launch. Use the exact quoted maximum within the user's authorized budget. Do not round up.
+Check the [approved plan](#approve-one-work-plan) against this quote, workload, duration and maximum. Record the quote ID and approved integer cap privately before launch. Use the exact quoted maximum within the user's authorized budget. Do not round up.
+
+**If approval takes longer than the quote.** Quotes last about 2 minutes. Check `expires_at`. An approved work plan can cover the terms of one rental across quote IDs. If no start was sent before expiry, or the only start attempt returned an explicit `quote_expired` rejection, request one fresh quote for the same inputs. Proceed without asking again only if the approval covers a fresh host and the same account, GPU model, region, runtime, storage, duration and SHA-256 digests (project, checkpoint and editor where applicable). Neither `hourly_micros` nor `max_micros` may exceed its approved cap. Use the fresh ID and its exact maximum. Never refresh after `start_outcome_unknown`, `start_options_conflict`, a timeout, no match or another expiry. If unsure, stop and inspect the original rental. If the approval was tied to a specific quote or host, ask again.
+
+**Optional host change.** With CLI 0.2.57+ and `alternate_host=true` in capabilities, offer one immediate switch if the quoted offer disappears or is repriced before purchase. The GPU model, region, runtime, duration, VRAM, storage and approved price stay fixed. Only with explicit permission, append `--alternate-host` to the start command. Otherwise the host stays fixed. On `alternate_host_unavailable` or no match, stop and report it. Never queue another offer, loop over quotes or retry a purchase.
 
 ```bash
-# Only after explicit spending approval for this quote
+# Only after verifying this quote fits the explicit spending approval
 nan gpu machines start QUOTE_ID --max-micros APPROVED_MICROS --json
 ```
 
-Record the returned machine `id`. On a lost response or `start_outcome_unknown`, first match `machines[].quote_id` using `list`. Follow the existing machine if found. Absence from the latest 50 records is inconclusive. Only replay the same authorized quote and cap. Never start a second rental to resolve uncertainty.
+Record the returned machine `id`. On `start_options_conflict`, stop all launch attempts and inspect the original rental with `list`. On a lost response or `start_outcome_unknown`, first match `machines[].quote_id` using `list`. Follow the existing machine if found. Absence from the latest 50 records is inconclusive. Only replay the same authorized quote, cap and host choice. Never start a second rental to resolve uncertainty.
 
 ## Reconnect
 
