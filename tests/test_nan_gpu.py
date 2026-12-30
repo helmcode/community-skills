@@ -633,6 +633,60 @@ def machine_caps():
                          "quick_idle_seconds": 600, "capture_reserve_seconds": 840}}
 
 
+FARM_GUIDE = SKILL.parent / "references/blender-farm.md"
+
+
+class FarmGuide(unittest.TestCase):
+    def test_grouped_approval_before_any_purchase_and_recovery(self):
+        description = SKILL.read_text().split("description: ", 1)[1].splitlines()[0]
+        self.assertLessEqual(len(description), 1024)
+        self.assertIn("Blender", description)
+        self.assertIn("references/blender-farm.md", SKILL.read_text())
+        self.assertIn("(blender-farm.md)", MACHINE_GUIDE.read_text())
+        guide = FARM_GUIDE.read_text()
+        before, after = guide.split("nan gpu machines farm start ")
+        for term in ("one approval", "packed scene", "external hosts", "medium_storage.runtimes",
+                     "blender-4.5-v1", "medium-v1", "256 MiB", "plan_sha256", "max_active_rentals",
+                     "47", "1712500", "3425000", "automatic top-ups", "RFC3339", "filter the offer",
+                     "one at a time", "--alternate-host", "alternate_host=true"):
+            self.assertIn(term, before)
+        for term in ("Ctrl+C", "farm_uncertain", "settled", "complete", "unverified", "24 hours",
+                     "FFmpeg", "libx264", "missing frames", "fresh approval", "cost_micros"):
+            self.assertIn(term, after)
+        actions = [shlex.split(line)[4] for line in guide.splitlines()
+                   if line.startswith("nan gpu machines farm ")]
+        self.assertEqual(actions, ["plan", "start", "status", "wait", "assemble", "resume"])
+
+
+class FarmExamples(CLIHarness):
+    def test_plan_and_reject_wrong_digest_without_network(self):
+        if "farm" not in self.invoke(["nan", "gpu", "machines", "--help"]).stdout.split():
+            self.skipTest("local CLI predates Blender farms")
+        commands = [shlex.split(line) for line in FARM_GUIDE.read_text().splitlines()
+                    if line.startswith("nan gpu machines farm ")]
+        (self.home / "studio.blend").write_bytes(b"BLENDER-v405offline-scene")
+        result = self.invoke(commands[0])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        plan = json.loads(result.stdout)
+        self.assertEqual((plan["runtime"], plan["storage"]), ("blender-4.5-v1", "medium-v1"))
+        self.assertEqual([x["range"]["frames"] for x in plan["plan"]["parts"]],
+                         [list(range(1, 73)), list(range(73, 145))])
+        start = commands[1]
+        args = dict(zip(start[6::2], start[7::2]))
+        self.assertEqual(args["--approve"], "PLAN_SHA256")
+        self.assertEqual(args["--account"], "EMAIL")
+        self.assertEqual((args["--gpu"], args["--region"]), ("RTX 3090", "North America"))
+        hold = (int(args["--max-hourly-micros"]) * (90 + 47) + 59) // 60
+        self.assertEqual(int(args["--budget-micros"]), 2 * hold)
+        self.assertEqual(start[-3:], ["--accept-external", "--alternate-host", "--json"])
+        replace = {"PLAN_SHA256": "0" * 64, "EMAIL": "owner@example.org",
+                   "RFC3339_TIME": "2099-01-01T10:00:00Z"}
+        refusal = self.invoke([replace.get(x, x) for x in start])
+        self.assertNotEqual(refusal.returncode, 0)
+        self.assertIn("invalid_arguments", refusal.stderr)
+        self.assertEqual(self.server.calls, [])
+
+
 class SessionGuide(unittest.TestCase):
     def test_one_work_plan_has_boundaries_before_upload(self):
         machines = MACHINE_GUIDE.read_text()
