@@ -222,7 +222,7 @@ nan gpu machines datasets get DATASET_ID --json
 nan gpu machines datasets rm DATASET_ID --json
 ```
 
-`pack` writes a canonical USTAR archive of up to 4,096 files and 8 GiB, needs no `main.py`, and reports the `sha256` to pass to `upload`. `upload` takes one regular file from 1 byte to 8 GiB, hashes it locally, rejects a mismatching `--sha256` before any request, sends 8 MiB parts and returns the `id` used as DATASET_ID. `ls` lists at most 50 unexpired datasets. A quote binds one complete dataset, staged read-only and `noexec` at `/dataset.bin` in the rental, outside the project, output and checkpoint limits, so unpack or memory-map it instead of executing from it. Delete a dataset only with permission: staged copies keep working, but new quotes can no longer use it.
+`pack` writes a canonical USTAR archive of up to 4,096 files and 8 GiB, needs no `main.py`, and reports the `sha256` to pass to `upload`. `upload` takes one regular file from 1 byte to 8 GiB, hashes it locally, rejects a mismatching `--sha256` before any request, sends 8 MiB parts and returns the `id` used as DATASET_ID. `ls` lists at most 50 unexpired datasets. A quote binds one complete dataset, staged read-only and `noexec` at `/dataset.bin` in the rental, outside the project, output and checkpoint limits, so unpack or memory-map it instead of executing from it. Delete a dataset only with permission: deletion is rejected with `dataset_in_use` (409) while an active quote or non-terminal rental references it; once those finish, deleting prevents new quotes from using it.
 
 ### Multi-GPU and a preferred model
 
@@ -363,7 +363,7 @@ For packaged builds require `verified: true` and compare `result.json` with the 
 
 Use new private destinations. The CLI checks size and SHA-256. Treat results as untrusted data. Do not execute them. Report the verified file, digest, expiry and settled charge. If the run failed, diagnose from the failure code and check saved progress before proposing another rental.
 
-For a checkpoint-aware program or packaged sequence on a stopped or failed machine with an unexpired confirmed checkpoint, use the same project SHA-256 and runtime as the original quote. Repeat `--storage xlarge-v1` and the same `--dataset` ID for a dataset-backed run, because a resumed quote must match the original dataset digest. Both project, dataset and checkpoint need more than `max(180, minutes + 60)` minutes of validity left at quote and start. If necessary, obtain permission to re-upload the identical archive. Run the new-work checks above first. Choose only the matching command. If the service rejects the checkpoint, stop and report the incompatibility.
+For a checkpoint-aware program or packaged sequence on a stopped or failed machine with an unexpired confirmed checkpoint, use the same project SHA-256 and runtime as the original quote. Repeat `--storage xlarge-v1` and the same `--dataset` ID for a dataset-backed run, because a resumed quote must match the original dataset digest. The project, dataset and checkpoint all need more than `max(180, minutes + 60)` minutes of validity left at quote and start. If necessary, obtain permission to re-upload the identical archive. Run the new-work checks above first. Choose only the matching command. If the service rejects the checkpoint, stop and report the incompatibility.
 
 ```bash
 # PyTorch
