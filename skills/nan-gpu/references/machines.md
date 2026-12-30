@@ -135,6 +135,8 @@ Keep the plaintext archive private and outside the input directory. Require `loc
 
 ## Approve one work plan
 
+For a requested GPU or region, require CLI 0.2.59+ and `quote_filters=true` in capabilities. Add `--gpu "RTX 4090"` and `--region "North America"` individually or together to the quote command, including on `--resume`. Use the exact names `RTX 3090` or `RTX 4090` and `Africa`, `Asia`, `Europe`, `Latam`, `North America` or `Oceania`. Check the returned offer against the requested terms. Stop on a mismatch or `machine_no_match`, which only describes the inventory returned for that search. Never drop a filter without approval.
+
 For a standalone Machine or a session, ask only for missing decisions and record them privately. From local preparation to result verification, one approval can cover the entire plan.
 
 - Prepare and inspect the requested files locally. Identify the project by digest and describe what will leave the device. Require explicit permission to share the exact reviewed archive and scripts with an external host before any upload, even for a price check. For an alternate placement, permission must cover either of the two possible hosts. If sharing is restricted to one, omit the flag.
@@ -246,7 +248,7 @@ Check the [approved plan](#approve-one-work-plan) against this quote, workload, 
 
 **If approval takes longer than the quote.** Quotes last about 2 minutes. Check `expires_at`. An approved work plan can cover the terms of one rental across quote IDs. If no start was sent before expiry, or the only start attempt returned an explicit `quote_expired` rejection, request one fresh quote for the same inputs. Proceed without asking again only if the approval covers a fresh host and the same account, GPU model, region, runtime, storage, duration and SHA-256 digests (project, checkpoint and editor where applicable). Neither `hourly_micros` nor `max_micros` may exceed its approved cap. Use the fresh ID and its exact maximum. Never refresh after `start_outcome_unknown`, `start_options_conflict`, a timeout, no match or another expiry. If unsure, stop and inspect the original rental. If the approval was tied to a specific quote or host, ask again.
 
-**Optional host change.** With CLI 0.2.57+ and `alternate_host=true` in capabilities, offer one immediate switch if the quoted offer disappears or is repriced before purchase. The GPU model, region, runtime, duration, VRAM, storage and approved price stay fixed. Only with explicit permission, append `--alternate-host` to the start command. Otherwise the host stays fixed. On `alternate_host_unavailable` or no match, stop and report it. Never queue another offer, loop over quotes or retry a purchase.
+**Optional host change.** With CLI 0.2.57+ and `alternate_host=true` in capabilities, offer one immediate switch within the same country if the quoted offer disappears or is repriced before purchase. The GPU model, region, runtime, duration, VRAM, storage and approved price stay fixed. Only with explicit permission, append `--alternate-host` to the start command. Otherwise the host stays fixed. On `alternate_host_unavailable` or no match, stop and report it. Never queue another offer, loop over quotes or retry a purchase.
 
 ```bash
 # Only after verifying this quote fits the explicit spending approval
