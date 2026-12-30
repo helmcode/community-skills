@@ -33,7 +33,7 @@ Verify runtime, project digest, GPU, region, duration and quote expiry. Show `ho
 nan gpu machines sessions start QUOTE_ID --max-micros RENTAL_MAX --limit-micros SESSION_LIMIT --json
 ```
 
-Record `quote_id`, both limits, stable `session_id` and current `rental_id` privately. Use the rental ID for actions. Only resume uses the session ID.
+Record `quote_id`, both limits, stable `session_id` and current `rental_id` privately. Use the session ID to resume or remove a snapshot. Use the rental ID for commands, status, downloads and shutdown.
 
 ## Reconnect
 
@@ -88,14 +88,14 @@ nan gpu machines sessions wait RENTAL_ID --until settled --json
 ```
 
 - On `transfer_failed` the worker retries automatically and the CLI keeps waiting. Billing may continue.
-- On `storage_full` the wait exits. Check `nan gpu machines volume list --json`, including `usage.session_bytes` and draft counts. Never delete files to free space without explicit permission. After freeing quota use the wait below. The worker retries without a new pause.
+- On `storage_full` the wait exits. Check `nan gpu machines volume list --json`, including `usage.session_bytes` and draft counts. For older sessions, [check saved copies](#reclaim-session-storage). Never delete files to free space without explicit permission. After freeing quota use the wait below. The worker retries without a new pause.
 - On `correction_needed` inspect `snapshot_failed`. Notify the user. If time and approval permit, submit a corrective step and request pause again. Never exceed the authorized budget. If saving fails at the deadline, only the previous verified copy survives.
 
 ```bash
 nan gpu machines sessions wait RENTAL_ID --until settled --wait-for-space --json
 ```
 
-Confirm settlement, `billing_ended_at` if billed, final `cost_micros`, warnings, snapshot size and expiry. A settled rental may have failed. Download the latest verified copy without renting a GPU. Use new paths in a private directory. Verify the extracted manifest and expected outputs, and record the archive digest. Never execute recovered files automatically.
+Confirm settlement, `billing_ended_at` if billed, final `cost_micros`, warnings, snapshot size and expiry. A settled rental may have failed. Downloads require active session access. Download the latest verified copy before access ends, without renting a GPU. Use new paths in a private directory. Verify the extracted manifest and expected outputs, and record the archive digest. Never execute recovered files automatically.
 
 ```bash
 nan gpu machines sessions download RENTAL_ID --out project.nansnap --extract recovered --json
@@ -115,3 +115,24 @@ For an immediate release that can lose unsaved work, confirm the exact rental an
 # Only after explicit approval to discard unsaved changes on this rental
 nan gpu machines sessions stop RENTAL_ID --discard-unsaved --json
 ```
+
+## Reclaim session storage
+
+With CLI 0.2.56+, a signed-in owner can list and remove session snapshots even after losing access to new sessions. Neither action rents a GPU. The list shows the latest unexpired copy of each session. The `volume delete` command cannot remove these copies.
+
+```bash
+nan gpu machines sessions snapshots --json
+```
+
+By default, leave the copy to expire after 30 days. For early removal, wait for all rentals in that session to settle and check `removable=true`. Download and verify any files to keep while access is active. **Deletion is irreversible.** The user loses both download and resume access.
+
+Show the selected `session_id`, `version`, bytes and expiry. The version changes on every save, even for identical files. Use the listed version, never a file digest.
+
+```bash
+# Only after explicit approval to remove the snapshot for this exact session and version
+nan gpu machines sessions delete-snapshot SESSION_ID --confirm VERSION --json
+```
+
+Check `expired=true` and the matching session and version. Quota returns immediately. Physical cleanup runs in the background.
+
+On `session_not_settled`, wait for settlement. On `snapshot_changed` or `snapshot_delete_outcome_unknown`, stop and list again before considering a retry. If the copy is gone, do not retry. Never substitute another version or session without fresh approval.
