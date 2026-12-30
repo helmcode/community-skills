@@ -21,6 +21,8 @@ nan gpu machines capabilities --json
 
 ## Approve one rental
 
+For a requested GPU or region, require CLI 0.2.59+ and `quote_filters=true` in capabilities. Add `--gpu "RTX 4090"` and `--region "North America"` individually or together to the quote command, including on `--resume`. Check the returned offer against the requested terms. Stop on a mismatch or `machine_no_match`, which only describes the inventory returned for that search. Never drop a filter without approval.
+
 Replace placeholders with verified values. The example uses PyTorch. Repeat the selected runtime on resume.
 
 ```bash
@@ -31,7 +33,7 @@ Verify runtime, project digest, GPU, region, duration and quote expiry. Show `ho
 
 **If approval takes longer than the quote.** Quotes last about 2 minutes. Check `expires_at`. An approved work plan can cover the terms of one rental across quote IDs. If no start was sent before expiry, or the only start attempt returned an explicit `quote_expired` rejection, request one fresh quote for the same inputs. Proceed without asking again only if the approval covers a fresh host and the same account, GPU model, region, runtime, storage, duration and SHA-256 digests (project, checkpoint and editor where applicable). Neither `hourly_micros` nor `max_micros` may exceed its approved cap. Keep the same session ID on resume, the lifetime cap and idle policy. For a first rental use the new quote’s session ID. Use the fresh ID and its exact maximum. Never refresh after `start_outcome_unknown`, `start_options_conflict`, a timeout, no match or another expiry. If unsure, stop and inspect the original rental. If the approval was tied to a specific quote or host, ask again.
 
-With CLI 0.2.57+ and top-level `alternate_host=true` in capabilities, offer one immediate host change if the quoted offer disappears or is repriced before purchase. The GPU model, region, runtime, duration, VRAM, storage and approved price stay fixed. Only with permission for the change and for sharing the reviewed files on either host, append `--alternate-host` to the start command. Otherwise the host stays fixed. On `alternate_host_unavailable` or no match, stop and report it. Never loop over quotes or retry a purchase.
+With CLI 0.2.57+ and top-level `alternate_host=true` in capabilities, offer one immediate host change within the same country if the quoted offer disappears or is repriced before purchase. The GPU model, region, runtime, duration, VRAM, storage and approved price stay fixed. Only with permission for the change and for sharing the reviewed files on either host, append `--alternate-host` to the start command. Otherwise the host stays fixed. On `alternate_host_unavailable` or no match, stop and report it. Never loop over quotes or retry a purchase.
 
 ```bash
 # Only after verifying this quote and both limits match the approved work plan

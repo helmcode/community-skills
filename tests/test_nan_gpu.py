@@ -647,7 +647,8 @@ class FarmGuide(unittest.TestCase):
         before, after = guide.split("nan gpu machines farm start ")
         for term in ("one approval", "packed scene", "external hosts", "medium_storage.runtimes",
                      "blender-4.5-v1", "medium-v1", "256 MiB", "plan_sha256", "max_active_rentals",
-                     "47", "1712500", "3425000", "automatic top-ups", "RFC3339", "filter the offer",
+                     "47", "1712500", "3425000", "automatic top-ups", "RFC3339", "quote_filters=true",
+                     "machine_no_match", "older servers", "local", "same country",
                      "one at a time", "--alternate-host", "alternate_host=true"):
             self.assertIn(term, before)
         for term in ("Ctrl+C", "farm_uncertain", "settled", "complete", "unverified", "24 hours",
@@ -706,6 +707,16 @@ class SessionGuide(unittest.TestCase):
         sessions = SESSION_GUIDE.read_text()
         self.assertIn("fresh spending approval", sessions.split("--resume SESSION_ID")[1])
         self.assertIn("discard unsaved changes", sessions)
+
+    def test_quote_filters_survive_resume_and_do_not_relax_approved_terms(self):
+        for doc, prefix in ((MACHINE_GUIDE, "nan gpu machines "), (SESSION_GUIDE, "nan gpu machines sessions ")):
+            before = doc.read_text().split(prefix + "quote ", 1)[0]
+            for term in ("CLI 0.2.59+", "quote_filters=true", '--gpu "RTX 4090"', '--region "North America"',
+                         "individually or together", "--resume", "machine_no_match", "Never drop"):
+                self.assertIn(term, before)
+            self.assertIn("same country", doc.read_text().split(prefix + "start QUOTE_ID ")[0])
+        for term in ("RTX 3090", "Africa", "Asia", "Europe", "Latam", "Oceania"):
+            self.assertIn(term, MACHINE_GUIDE.read_text().split("nan gpu machines quote ", 1)[0])
 
     def test_opt_in_changes_just_one_host_before_purchase(self):
         for doc, prefix in ((MACHINE_GUIDE, "nan gpu machines "), (SESSION_GUIDE, "nan gpu machines sessions ")):
