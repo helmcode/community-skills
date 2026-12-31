@@ -23,10 +23,20 @@ Ask only for missing decisions. Obtain **one approval** covering the entire plan
 - Identify the plan digest, all reviewed archives, their ranges, the account, duration, resolution, sample count and permission to share the complete contents with external hosts. Each range is a separate rental. Confirm monitoring, verified download and any requested local assembly.
 - Record the exact GPU, region, hourly cap per worker, total budget and latest purchase time. Start requests must be sent before the future RFC3339 timestamp with time zone. This deadline does not end running rentals.
 - With CLI 0.2.59+ and `quote_filters=true`, the farm automatically sends the approved GPU and region for each search. On older servers the CLI checks both locally. On a mismatch or `machine_no_match`, stop new launches and collect already started ranges. Never relax the filters without approval.
-- Each hold is `ceil(hourly_cap_micros × (minutes + 47) / 60)`, including setup and release. Require available balance and approved budget for all holds. At 750000 EUR micros per hour for 90 minutes, that is 1712500 per range and 3425000 (€3.425) for two. Holds may trigger automatic top-ups if enabled. Warn before approval and ask the user to check the portal if needed. Never enable or change top-ups.
+- By default, require available balance and approved budget for all holds at the hourly cap, each `ceil(hourly_cap_micros × (minutes + 47) / 60)` including setup and release. At 750000 EUR micros per hour for 90 minutes, that is 1712500 per range and 3425000 (€3.425) for two. Holds may trigger automatic top-ups if enabled. Warn before approval and ask the user to check the portal if needed. Never enable or change top-ups.
 - Use `--alternate-host` only with `alternate_host=true` and explicit permission for one immediate equivalent host change in the same country before each purchase, including sharing with either host. Otherwise omit the flag.
 
-Replace `PLAN_SHA256`, `EMAIL`, `RFC3339_TIME` and all example limits with the exact approved values. Keep the CLI running until launch finishes. Machines start one at a time and may render concurrently. Never copy or edit the journal, launch from another client or retry a purchase automatically.
+With CLI 0.2.62+, include explicit approval for `--shared-budget` in the same decision if the user wants to share the limit. Keep the exact hourly cap and total budget. For example, replace both price flags below with `--shared-budget --max-hourly-micros 900000 --budget-micros 3425000`. Rates of 600000 and 900000 micros per hour for 90 minutes give holds of 1370000 and 2055000 micros.
+
+In shared mode, require available balance of at least the lower of the budget and the sum of holds at the hourly cap. The CLI multiplies the maximum hold in the first quote by the number of ranges before buying. It stops if this estimate exceeds the budget. Each quote must fit both the hourly cap and the remaining budget. Count each earlier rental's full quoted maximum even after settlement. Never add savings back to the budget.
+
+If holds would prevent launch, suggest reducing `--minutes` at planning time only if measured timings allow it. Respect the 37-minute floor and any higher minimum for transfers and collection. Leave time for the render. Recheck the ranges and costs and obtain fresh approval for any new plan.
+
+With CLI 0.2.62+, get explicit approval for optional waits such as `--quote-wait 30s`. The default is `0`. Wait only for quotes on later ranges after another rental has started. On `capacity_busy`, the CLI requests another quote every 5 seconds for up to the chosen interval (maximum `2m` per range), never past `--buy-before`. Existing rentals keep billing. Never infer the cause, wait on missing inventory or a changed offer, or repeat `start`.
+
+If you use `--shared-budget` or `--quote-wait`, keep CLI 0.2.62+ for subsequent commands in the same directory. Earlier versions cannot read the purchase record with these options.
+
+Replace `PLAN_SHA256`, `EMAIL`, `RFC3339_TIME` and all example limits with the exact approved values. Keep the CLI running until launch finishes. The CLI requests rentals one at a time. From 0.2.62, `bootstrap_slot_released=true` on the previous Machine lets the CLI request the next quote during setup. Without that signal it waits for `ready` or a terminal state. The provider handles one startup registration at a time. Warn that billable setup can overlap across rentals. The signal neither reserves another host nor guarantees simultaneous rendering. Never copy or edit the journal, launch from another client or retry a purchase automatically.
 
 ```bash
 nan gpu machines farm start studio --approve PLAN_SHA256 --account EMAIL --gpu "RTX 3090" --region "North America" --max-hourly-micros 750000 --budget-micros 3425000 --buy-before RFC3339_TIME --accept-external --alternate-host --json
@@ -42,6 +52,8 @@ Use the same account and directory after launch. Collect before the remote files
 nan gpu machines farm status studio --json
 nan gpu machines farm wait studio --json
 ```
+
+On `farm_offer_changed` or `farm_budget_exceeded`, the CLI stops before buying the affected range. Never raise a cap or relaunch automatically. Use `farm wait` to collect any ranges already started.
 
 Never relaunch the farm automatically after `allocation_failed`. Run `farm wait` in the original directory to collect verified results from other ranges. Only after `settled=true` use `farm resume` to plan the missing frames.
 
