@@ -9,7 +9,7 @@ Use the [GPU overview](https://nan.builders/docs/dedicated-gpu), [agent setup](h
 
 ## Delegate a multi-file GPU project
 
-For distributed Blender rendering, a render farm or recovery of missing frames, use [Blender farms](references/blender-farm.md). Check `nan gpu machines farm --help`. One explicit approval can cover all reviewed ranges, uploads, rental limits and downloads in a single plan. Keep the CLI open until all ranges have launched. A new plan requires fresh approval.
+For distributed Blender rendering, a render farm or recovery of missing frames, use [Blender farms](references/blender-farm.md). Check `nan gpu machines farm --help`. With CLI 0.2.63+, consider `farm plan --lean` for scenes that do not need PyTorch. Check support as described in the farm guide before uploading. One explicit approval can cover all reviewed ranges, uploads, rental limits and downloads in a single plan. Keep the CLI open until all ranges have launched. A new plan requires fresh approval.
 
 For step-by-step PyTorch or Blender work on one GPU with shared files, or to reconnect, pause or resume a session, read [Reusable GPU sessions](references/machine-sessions.md) first. Use CLI 0.2.55+ and check `sessions.available` before new work. Each command runs in a fresh sandbox. Idle GPU time is billable. Track both the rental maximum and the fixed session ceiling. A resume requires a new quote and explicit spending approval.
 

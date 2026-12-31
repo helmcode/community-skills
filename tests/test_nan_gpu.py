@@ -637,6 +637,15 @@ FARM_GUIDE = SKILL.parent / "references/blender-farm.md"
 
 
 class FarmGuide(unittest.TestCase):
+    def test_lean_farm_requires_explicit_runtime_support_and_preserves_approval_scope(self):
+        before, after = FARM_GUIDE.read_text().split("nan gpu machines farm start ")
+        for term in ("0.2.63", "--lean", "blender_farm_runtime", "blender-farm-4.5-v1",
+                     "Blender 4.5.18", "Python 3.11", "without PyTorch", "driver reboot"):
+            self.assertIn(term, before)
+        self.assertRegex(before, r"farm resume.*keeps.*runtime")
+        self.assertRegex(before, r"new plan.*approval")
+        self.assertNotIn("--lean", after.splitlines()[0])
+
     def test_shared_budget_is_optional_and_prices_each_range_before_purchase(self):
         before, after = FARM_GUIDE.read_text().split("nan gpu machines farm start ")
         self.assertIn("--shared-budget --max-hourly-micros 900000 --budget-micros 3425000", before)
@@ -694,10 +703,26 @@ class FarmGuide(unittest.TestCase):
             self.assertIn(term, after)
         actions = [shlex.split(line)[4] for line in guide.splitlines()
                    if line.startswith("nan gpu machines farm ")]
-        self.assertEqual(actions, ["plan", "start", "status", "wait", "assemble", "resume"])
+        self.assertEqual(actions, ["plan", "plan", "start", "status", "wait", "assemble", "resume"])
 
 
 class FarmExamples(CLIHarness):
+    def test_lean_plan_offline_matches_the_example_ranges(self):
+        if "--lean" not in self.invoke(["nan", "gpu", "machines", "farm", "plan", "--help"]).stdout:
+            self.skipTest("local CLI predates lean Blender farms")
+        (self.home / "studio.blend").write_bytes(b"BLENDER-v405offline-scene")
+        plans = [shlex.split(line) for line in FARM_GUIDE.read_text().splitlines()
+                 if line.startswith("nan gpu machines farm plan ")]
+        standard, lean = [json.loads(self.invoke(command).stdout) for command in plans]
+        self.assertEqual(lean["runtime"], "blender-farm-4.5-v1")
+        self.assertEqual(lean["storage"], "medium-v1")
+        self.assertEqual(lean["plan"]["runtime"], lean["runtime"])
+        self.assertNotEqual(standard["plan_sha256"], lean["plan_sha256"])
+        for field in ("frames", "minutes", "width", "height", "samples"):
+            self.assertEqual([p["range"][field] for p in standard["plan"]["parts"]],
+                             [p["range"][field] for p in lean["plan"]["parts"]])
+        self.assertEqual(self.server.calls, [])
+
     def test_plan_and_reject_wrong_digest_without_network(self):
         if "farm" not in self.invoke(["nan", "gpu", "machines", "--help"]).stdout.split():
             self.skipTest("local CLI predates Blender farms")
@@ -710,7 +735,7 @@ class FarmExamples(CLIHarness):
         self.assertEqual((plan["runtime"], plan["storage"]), ("blender-4.5-v1", "medium-v1"))
         self.assertEqual([x["range"]["frames"] for x in plan["plan"]["parts"]],
                          [list(range(1, 73)), list(range(73, 145))])
-        start = commands[1]
+        start = next(cmd for cmd in commands if cmd[4] == "start")
         args = dict(zip(start[6::2], start[7::2]))
         self.assertEqual(args["--approve"], "PLAN_SHA256")
         self.assertEqual(args["--account"], "EMAIL")
