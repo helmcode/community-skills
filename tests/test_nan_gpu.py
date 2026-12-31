@@ -637,6 +637,32 @@ FARM_GUIDE = SKILL.parent / "references/blender-farm.md"
 
 
 class FarmGuide(unittest.TestCase):
+    def test_shared_budget_is_optional_and_prices_each_range_before_purchase(self):
+        before, after = FARM_GUIDE.read_text().split("nan gpu machines farm start ")
+        self.assertIn("--shared-budget --max-hourly-micros 900000 --budget-micros 3425000", before)
+        holds = [(rate * (90 + 47) + 59) // 60 for rate in (600000, 900000)]
+        for hold in (*holds, sum(holds)):
+            self.assertIn(str(hold), before)
+        self.assertRegex(before, r"first quote.*ranges")
+        self.assertRegex(before, r"savings.*budget")
+        self.assertRegex(before, r"explicit approval.*--shared-budget")
+        self.assertNotIn("--shared-budget", after.splitlines()[0])
+        self.assertIn("bootstrap_slot_released=true", before)
+        self.assertRegex(before, r"Without that signal.*ready")
+        self.assertIn("billable setup", before)
+        self.assertRegex(after, r"farm_offer_changed.*farm_budget_exceeded.*farm wait")
+
+    def test_optional_wait_only_for_busy_quotes_on_later_ranges(self):
+        before, after = FARM_GUIDE.read_text().split("nan gpu machines farm start ")
+        for term in ("--quote-wait 30s", "capacity_busy", "2m", "--buy-before", "5 s",
+                     "37", "--minutes", "keep billing", "same directory"):
+            self.assertIn(term, before)
+        self.assertRegex(before, r"explicit approval.*--quote-wait 30s")
+        self.assertRegex(before, r"default.*0.*only.*later ranges")
+        self.assertRegex(before, r"--shared-budget.*--quote-wait.*0\.2\.62.*same directory")
+        self.assertRegex(before, r"2m.*per range")
+        self.assertNotIn("--quote-wait", after.splitlines()[0])
+
     def test_unconfirmed_allocation_requires_settlement_before_recovery(self):
         for doc, terms in (
             (MACHINE_GUIDE, ("get MACHINE_ID", "stopping", "stopped", "failed", "cost_micros")),
