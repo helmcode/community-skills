@@ -43,6 +43,8 @@ nan gpu machines farm status studio --json
 nan gpu machines farm wait studio --json
 ```
 
+Never relaunch the farm automatically after `allocation_failed`. Run `farm wait` in the original directory to collect verified results from other ranges. Only after `settled=true` use `farm resume` to plan the missing frames.
+
 Inspect each range in `parts`. If a result is damaged, `wait` checks the checkpoint and collects the other ranges. For `collection_error`, check local storage and repeat `wait` before paying for missing frames. A range marked `uncertain` can still be billing. Use its `quote_id` to reconcile the purchase. You can collect the other ranges, but `resume` stays blocked until the uncertainty is resolved.
 
 Status does not fetch remote outputs. Wait checks settlement and verifies downloaded outputs and checkpoints. Inspect `parts`, `settled`, `complete`, `unverified` and `cost_micros` even after a successful exit. Confirm release for each rental with `nan gpu machines get MACHINE_ID --json` and check `billing_ended_at` if billed. Report costs across all attempts. Preserve the directory, receipts, archives and frames. Never execute downloaded content.

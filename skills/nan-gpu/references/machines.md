@@ -267,6 +267,8 @@ nan gpu machines get MACHINE_ID --json
 nan gpu machines wait MACHINE_ID --timeout 9h --json
 ```
 
+**`allocation_failed`** means the provider did not confirm the allocation. Never automatically repeat `start`. Check `nan gpu machines get MACHINE_ID --json`. Funds may still be on hold during `stopping`. Wait for `stopped` or `failed` and check the final `cost_micros` and release of the hold before requesting a fresh quote.
+
 Use CLI 0.2.53+ for startup timestamps. Earlier versions omit them even with `--json`. Preparation is billed and its duration varies. All three timestamps are optional. Billing runs from `billing_started_at` to `billing_ended_at`. At `ready_at` the VM can receive the project. Transfer, program launch and rendering still follow.
 
 For VM startup, parse both RFC 3339 timestamps with their time zones and compute `ready_at - billing_started_at`. If either is missing or out of order, report the duration as unknown. A failed startup can incur charges without reaching `ready_at`. Use final `cost_micros` for the actual charge.
