@@ -51,6 +51,8 @@ nan gpu machines sessions list --json
 nan gpu machines sessions get RENTAL_ID --json
 ```
 
+If a start or resume reports `allocation_failed`, the provider did not confirm the rental. Never start another rental automatically. Run `nan gpu machines sessions wait RENTAL_ID --until settled --json`, then check `nan gpu machines sessions get RENTAL_ID --json` for `held_micros=0` and final `cost_micros`. A failed first start may leave no snapshot. If you have a verified snapshot, keep it and check `resumable=true` and its expiry before requesting a resume quote.
+
 Check phase, deadline, `pause_pending`, warning, cost and `remaining_micros`. A ready VM may still be staging. Wait for an idle command slot before submitting work.
 
 ```bash

@@ -637,6 +637,18 @@ FARM_GUIDE = SKILL.parent / "references/blender-farm.md"
 
 
 class FarmGuide(unittest.TestCase):
+    def test_unconfirmed_allocation_requires_settlement_before_recovery(self):
+        for doc, terms in (
+            (MACHINE_GUIDE, ("get MACHINE_ID", "stopping", "stopped", "failed", "cost_micros")),
+            (SESSION_GUIDE, ("sessions get RENTAL_ID", "--until settled", "held_micros=0",
+                             "cost_micros", "resumable=true", "verified snapshot")),
+            (FARM_GUIDE, ("farm wait", "settled=true", "farm resume", "missing frames")),
+        ):
+            with self.subTest(doc=doc.name):
+                notice = next((p for p in doc.read_text().split("\n\n") if "`allocation_failed`" in p), "")
+                for term in (*terms, "Never"):
+                    self.assertIn(term, notice)
+
     def test_grouped_approval_before_any_purchase_and_recovery(self):
         description = SKILL.read_text().split("description: ", 1)[1].splitlines()[0]
         self.assertLessEqual(len(description), 1024)
